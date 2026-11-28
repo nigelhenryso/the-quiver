@@ -22,7 +22,6 @@ class Webpage {
   idNumberField!: WebElement;
   collegeField!: WebElement;
   contactNumberField! : WebElement;
-  birthdayField! : WebElement
   completeProfileButton!: WebElement;
 
   constructor(public driver: WebDriver) {}
@@ -83,10 +82,6 @@ class Webpage {
     this.contactNumberField = await this.driver.findElement(
         By.xpath("//input[@placeholder='09XXXXXXXXX']")
     );
-
-    this.birthdayField = await this.driver.findElement(
-      By.xpath("//input[@placeholder='YYYY-MM-DD']")
-    );
   }
 
   async simulateInputsSignupModal(
@@ -113,8 +108,6 @@ class Webpage {
     idNum: string,
     college: string,
     contactNumber : string = "",
-    birthday : string = ""
-
   ): Promise<void> {
     await this.firstNameField.sendKeys(firstName);
     await this.lastNameField.sendKeys(lastName);
@@ -122,11 +115,7 @@ class Webpage {
     await this.collegeField
       .findElement(By.xpath(`.//option[normalize-space()='${college}']`))
       .click();
-
-    if (contactNumber && birthday) {
-      await this.contactNumberField.sendKeys(contactNumber);
-      await this.birthdayField.sendKeys(birthday);
-    }
+    await this.contactNumberField.sendKeys(contactNumber);  
     await this.completeProfileButton.click();
   }
 
@@ -202,6 +191,7 @@ async function checkCompleteProfileModalElementsLoaded(page: Webpage): Promise<v
   assert.ok(await page.lastNameField.isDisplayed(), "Last name field not visible");
   assert.ok(await page.idNumberField.isDisplayed(), "ID number field not visible");
   assert.ok(await page.collegeField.isDisplayed(), "College field not visible");
+  assert.ok(await page.contactNumberField.isDisplayed(), "Contact number field not visible");
   assert.ok(await page.completeProfileButton.isDisplayed(), "Complete profile button not visible");
 }
 
@@ -217,32 +207,7 @@ describe("Sign up", () => {
     await driver.quit();
   });
 
-  it("User can sign up successfully without birthday and contact number", async () => {
-    const email = generateEmail("@dlsu.edu.ph");
-    const password = "password123";
-    const firstName = "John";
-    const lastName = "Doe";
-    const idNum = generateIdNumber();
-    const college = "BAGCED";
-
-    const page = new Webpage(driver);
-    await page.openSignupModal();
-    await page.getSignupModalElements();
-    await checkSignupModalElementsLoaded(page);
-    await page.simulateInputsSignupModal(email, password);
-
-    await page.getCompleteYourProfileModalElements();
-    await checkCompleteProfileModalElementsLoaded(page);
-    await page.simulateInputsCompleteYourProfileModal(firstName, lastName, idNum, college);
-
-    await page.driver.wait(until.urlContains("landing"), TIMEOUT);
-    await page.driver.get(`${URL}/studentProfile`);
-    const containsNames = await page.hasText(firstName) && await page.hasText(lastName);
-    expect(containsNames).toBe(true);
-
-  });
-
-  it("User can sign up successfully with birthday and contact number", async () => {
+  it("User can sign up successfully and redirect is correct", async () => {
     const email = generateEmail("@dlsu.edu.ph");
     const password = "password123";
     const firstName = "John";
@@ -250,7 +215,6 @@ describe("Sign up", () => {
     const idNum = generateIdNumber();
     const college = "BAGCED";
     const contactNumber = "09951469437";
-    const birthday = "11122001";
     
     const page = new Webpage(driver);
     await page.openSignupModal();
@@ -260,7 +224,7 @@ describe("Sign up", () => {
 
     await page.getCompleteYourProfileModalElements();
     await checkCompleteProfileModalElementsLoaded(page);
-    await page.simulateInputsCompleteYourProfileModal(firstName, lastName, idNum, college, contactNumber, birthday);
+    await page.simulateInputsCompleteYourProfileModal(firstName, lastName, idNum, college, contactNumber);
 
     await page.driver.wait(until.urlContains("landing"), TIMEOUT);
 
