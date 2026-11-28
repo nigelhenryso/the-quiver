@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ORDER_CART_ITEM_TABLE, ORDER_CART_TABLE } from "@/src/lib/supabase/tables";
+import { isPreOrderOpen } from "@/src/lib/preOrders";
+import { ORDER_CART_ITEM_TABLE, ORDER_CART_TABLE, PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import type { ProductSize } from "@/src/types/enums";
 import type { ProductDetails, ProductMedia, ProductOptionGroup } from "@/src/types/ProductDetails";
 import { DEFAULT_VARIANT_NAME } from "@/src/types/ProductVariant";
@@ -58,7 +59,10 @@ function optionSort(a: { name: string }, b: { name: string }) {
 const nameOptionId = (name: string) => `name:${name.trim().toLowerCase()}`;
 const sizeOptionId = (size: string) => `size:${size}`;
 
-/** Each variant is (name, size); the picker shows a Size group and a Variant group, each only when it has choices. */
+/**
+ * Each variant is (name, size); the picker shows a Variant group, then a Size group, each only when it has choices.
+ * Variants come first so the sizes can reflect the chosen variant's stock.
+ */
 function groupOptions(variants: ProductDetailsRow["variants"]): ProductOptionGroup[] {
   const sizes = new Map<string, string>();
   const names = new Map<string, string>();
@@ -69,7 +73,7 @@ function groupOptions(variants: ProductDetailsRow["variants"]): ProductOptionGro
   const toGroup = (key: string, name: string, options: Map<string, string>): ProductOptionGroup[] => options.size
     ? [{ key, name, options: [...options].map(([id, label]) => ({ id, name: label })).sort(optionSort) }]
     : [];
-  return [...toGroup("size", "Size", sizes), ...toGroup("variant", "Variant", names)];
+  return [...toGroup("variant", "Variant", names), ...toGroup("size", "Size", sizes)];
 }
 
 function optionIds(variant: ProductDetailsRow["variants"][number]) {
@@ -90,9 +94,22 @@ export async function getProductDetails(supabase: SupabaseClient, productId: str
   const row = data as ProductDetailsRow | null;
   if (!row) return null;
 
+  // A product is a pre-order once it has pre-order dates (or already has reservations).
+  const { data: dates } = await supabase.from(PRODUCT_TABLE)
+    .select("preorder_start_date, preorder_end_date, product_line, size_chart_url")
+    .eq("product_id", row.product_id)
+    .maybeSingle<{
+      preorder_start_date: string | null;
+      preorder_end_date: string | null;
+      product_line: string | null;
+      size_chart_url: string | null;
+    }>();
+  const isPreOrder = row.is_preorder || Boolean(dates?.preorder_start_date);
+
   const resolve = await resolveProductMedia(supabase, [
     ...row.images,
     row.cover_video_path,
+    dates?.size_chart_url ?? null,
     ...row.variants.map((variant) => variant.image_url),
     ...row.reviews.flatMap((review) => [review.avatar_url, ...review.images]),
   ]);
@@ -122,7 +139,16 @@ export async function getProductDetails(supabase: SupabaseClient, productId: str
     name: row.name,
     price: Number(row.price),
     description: row.description,
-    isPreOrder: row.is_preorder,
+    isPreOrder,
+    productLine: dates?.product_line?.trim() || null,
+    sizeChartUrl: resolve(dates?.size_chart_url ?? null),
+    preOrder: isPreOrder
+      ? {
+        startDate: dates?.preorder_start_date ?? null,
+        endDate: dates?.preorder_end_date ?? null,
+        open: dates ? isPreOrderOpen(dates) : false,
+      }
+      : null,
     organization: {
       id: row.organization.organization_id,
       name: row.organization.name,

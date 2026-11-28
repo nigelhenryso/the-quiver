@@ -6,12 +6,13 @@ import type { Product } from "@/src/types/Product";
 import type { ProductImage } from "@/src/types/ProductImage";
 import type { ProductVariant } from "@/src/types/ProductVariant";
 import type { HomeOrgProducts } from "@/src/types/StudentDashboard";
+import { isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { resolveProductMedia } from "./productMedia";
 
 const ORGANIZATION_LIMIT = 3;
 const PRODUCTS_PER_ORGANIZATION = 20;
 
-type ProductRow = Pick<Product, "product_id" | "name" | "price"> & {
+type ProductRow = Pick<Product, "product_id" | "name" | "price" | "preorder_start_date" | "preorder_end_date"> & {
   has_catalog_preorder: boolean;
   ProductImage: Pick<ProductImage, "image_url">[];
   ProductVariant: Pick<ProductVariant, "image_url">[];
@@ -84,13 +85,15 @@ async function getOrganizationProducts(
       organization_id, name, acronym,
       OrganizationImage (image_url),
       ${productRelation} (
-        product_id, name, price, has_catalog_preorder,
+        product_id, name, price, has_catalog_preorder, preorder_start_date, preorder_end_date,
         ProductImage (image_url),
         ProductVariant (image_url)
       ),
       ${affiliationSelection}
     `)
     .eq("Product.is_active", true)
+    // Pre-orders stay hidden until their start date (Manila).
+    .or(`preorder_start_date.is.null,preorder_start_date.lte.${manilaToday()}`, { referencedTable: "Product" })
     .eq(`${STUDENT_AFFILIATION_TABLE}.student_id`, scope.studentId)
     .order("name")
     .order("organization_id")
@@ -136,6 +139,7 @@ async function toOrgProductRows(
     organizations.flatMap(({ Product }) => Product.flatMap(productImageReferences)),
   );
 
+  const today = manilaToday();
   return organizations.map((org) => ({
     id: org.organization_id,
     orgName: org.name,
@@ -149,6 +153,7 @@ async function toOrgProductRows(
         price: Number(product.price),
         imgDir: resolveImage(cover) ?? resolveImage(variant),
         isPreOrder: product.has_catalog_preorder,
+        isPreOrderOpen: isPreOrderOpen(product, today),
       };
     }),
   }));

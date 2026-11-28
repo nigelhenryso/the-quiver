@@ -1,0 +1,321 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  ORDER_CART_TABLE,
+  ORDER_TABLE,
+  ORGANIZATION_TABLE,
+  STUDENT_TABLE,
+} from "@/src/lib/supabase/tables";
+import type { OrderStatus, ProductSize } from "@/src/types/enums";
+import { variantLabel } from "@/src/types/ProductVariant";
+import type {
+  CartLine,
+  CheckoutData,
+  OrgCart,
+  OrgSummary,
+  PickupContact,
+  StudentOrder,
+} from "@/src/types/StudentOrders";
+import { formatVariantName } from "./productDetailsService";
+import { resolveProductMedia } from "./productMedia";
+
+/** Short id shown to students and orgs, ex: "0C5D7BC6". */
+export const orderReference = (orderId: string) => orderId.slice(0, 8).toUpperCase();
+
+type OrgRow = {
+  organization_id: string;
+  name: string;
+  acronym: string | null;
+  OrganizationImage: { image_url: string }[];
+};
+
+type ProductRow = {
+  product_id: string;
+  name: string;
+  price: number | string;
+  is_active: boolean;
+  pickup_contact_person: string | null;
+  pickup_contact_email: string | null;
+  pickup_contact_number: string | null;
+  pickup_social_url: string | null;
+  ProductImage: { image_url: string; position: number | null }[];
+  Organization?: OrgRow | null;
+  /** Cart only: every option of the product, for switching a line's variant. */
+  ProductVariant?: {
+    name: string;
+    size: ProductSize | null;
+    Inventory: { inventory_id: string; stock_quantity: number } | null;
+  }[];
+};
+
+type VariantRow = {
+  name: string;
+  size: ProductSize | null;
+  price_override: number | string | null;
+  image_url: string | null;
+  Product: ProductRow | null; // null when Product RLS hides it (delisted / members-only)
+};
+
+type CartRow = {
+  order_cart_id: string;
+  organization_id: string;
+  Organization: OrgRow | null;
+  OrderCartItem: {
+    cart_item_id: string;
+    quantity: number;
+    created_at: string;
+    Inventory: { inventory_id: string; stock_quantity: number; ProductVariant: VariantRow | null } | null;
+  }[];
+};
+
+const ORG_FIELDS = "organization_id, name, acronym, OrganizationImage (image_url)";
+const PRODUCT_FIELDS = `product_id, name, price, is_active,
+  pickup_contact_person, pickup_contact_email, pickup_contact_number, pickup_social_url,
+  ProductImage (image_url, position)`;
+
+const CART_SELECT = `order_cart_id, organization_id,
+  Organization (${ORG_FIELDS}),
+  OrderCartItem (cart_item_id, quantity, created_at,
+    Inventory (inventory_id, stock_quantity,
+      ProductVariant (name, size, price_override, image_url,
+        Product (${PRODUCT_FIELDS}, ProductVariant (name, size, Inventory (inventory_id, stock_quantity)))))))`;
+
+type Resolve = (reference: string | null) => string | null;
+
+function coverImage(product: ProductRow | null | undefined) {
+  if (!product) return null;
+  const sorted = [...product.ProductImage].sort((a, b) => (a.position ?? 99) - (b.position ?? 99));
+  return sorted[0]?.image_url || null;
+}
+
+function variantText(variant: Pick<VariantRow, "name" | "size">) {
+  return variantLabel({ name: formatVariantName(variant.name), size: variant.size });
+}
+
+function toOrg(row: OrgRow, resolve: Resolve): OrgSummary {
+  return {
+    id: row.organization_id,
+    name: row.name,
+    acronym: row.acronym,
+    logoUrl: resolve(row.OrganizationImage[0]?.image_url ?? null),
+  };
+}
+
+function toPickup(product: ProductRow): PickupContact {
+  return {
+    person: product.pickup_contact_person,
+    email: product.pickup_contact_email,
+    number: product.pickup_contact_number,
+    socialUrl: product.pickup_social_url,
+  };
+}
+
+function cartImageRefs(rows: CartRow[]) {
+  return rows.flatMap((cart) => [
+    cart.Organization?.OrganizationImage[0]?.image_url ?? null,
+    ...cart.OrderCartItem.flatMap((item) => {
+      const variant = item.Inventory?.ProductVariant;
+      return [variant?.image_url ?? null, coverImage(variant?.Product)];
+    }),
+  ]);
+}
+
+function toCartLine(item: CartRow["OrderCartItem"][number], resolve: Resolve): CartLine {
+  const variant = item.Inventory?.ProductVariant ?? null;
+  const product = variant?.Product ?? null;
+  return {
+    cartItemId: item.cart_item_id,
+    productId: product?.product_id ?? null,
+    productName: product?.name ?? "Unavailable product",
+    variant: variant ? variantText(variant) : "",
+    imageUrl: resolve(variant?.image_url ?? null) ?? resolve(coverImage(product)),
+    unitPrice: Number(variant?.price_override ?? product?.price ?? 0),
+    quantity: item.quantity,
+    stock: item.Inventory?.stock_quantity ?? 0,
+    available: Boolean(product?.is_active),
+    inventoryId: item.Inventory?.inventory_id ?? null,
+    options: (product?.ProductVariant ?? [])
+      .flatMap((option) => option.Inventory
+        ? [{ inventoryId: option.Inventory.inventory_id, label: variantText(option) || "Default", stock: option.Inventory.stock_quantity }]
+        : [])
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+  };
+}
+
+async function loadCarts(supabase: SupabaseClient, studentId: string, organizationId?: string) {
+  const query = supabase.from(ORDER_CART_TABLE).select(CART_SELECT).eq("student_id", studentId);
+  if (organizationId) query.eq("organization_id", organizationId);
+  const { data, error } = await query.overrideTypes<CartRow[], { merge: false }>();
+  if (error) throw new Error(`Failed to load carts: ${error.message}`, { cause: error });
+  return data;
+}
+
+/** Every org cart with items, newest activity first. `organizationId` limits it to one org (kept even if empty). */
+export async function getStudentCarts(
+  supabase: SupabaseClient,
+  studentId: string,
+  organizationId?: string,
+): Promise<OrgCart[]> {
+  const rows = await loadCarts(supabase, studentId, organizationId);
+  let orgRows = rows.flatMap((cart) => (cart.Organization ? [cart] : []));
+
+  // Single-org view of an org whose cart doesn't exist yet → still show its (empty) tab.
+  let emptyOrg: OrgRow | null = null;
+  if (organizationId && orgRows.length === 0) {
+    const { data } = await supabase.from(ORGANIZATION_TABLE).select(ORG_FIELDS)
+      .eq("organization_id", organizationId).maybeSingle<OrgRow>();
+    emptyOrg = data;
+  }
+  if (!organizationId) orgRows = orgRows.filter((cart) => cart.OrderCartItem.length > 0);
+
+  const resolve = await resolveProductMedia(supabase, [
+    ...cartImageRefs(orgRows),
+    emptyOrg?.OrganizationImage[0]?.image_url ?? null,
+  ]);
+
+  const latest = (cart: CartRow) => cart.OrderCartItem.reduce((max, item) => (item.created_at > max ? item.created_at : max), "");
+  const carts = orgRows
+    .sort((a, b) => latest(b).localeCompare(latest(a)))
+    .map((cart) => ({
+      organization: toOrg(cart.Organization!, resolve),
+      lines: [...cart.OrderCartItem]
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((item) => toCartLine(item, resolve)),
+    }));
+  return emptyOrg ? [{ organization: toOrg(emptyOrg, resolve), lines: [] }] : carts;
+}
+
+/**
+ * Checkout for the org whose cart holds the selected items: the whole org cart, with `selectedIds` pre-checked.
+ * Returns null if none of the ids are in the student's carts or they span several orgs.
+ */
+export async function getCheckout(
+  supabase: SupabaseClient,
+  studentId: string,
+  cartItemIds: string[],
+): Promise<CheckoutData | null> {
+  if (cartItemIds.length === 0) return null;
+  const rows = await loadCarts(supabase, studentId);
+  const wanted = new Set(cartItemIds);
+  const carts = rows.filter((cart) => cart.OrderCartItem.some((item) => wanted.has(item.cart_item_id)));
+  if (carts.length !== 1 || !carts[0].Organization) return null;
+  const cart = carts[0];
+
+  const { data: student } = await supabase.from(STUDENT_TABLE)
+    .select("first_name, last_name, contact_no").eq("student_id", studentId)
+    .maybeSingle<{ first_name: string | null; last_name: string | null; contact_no: string | null }>();
+
+  const resolve = await resolveProductMedia(supabase, cartImageRefs(carts));
+
+  // One point person per distinct contact across the cart's products.
+  const contacts = new Map<string, PickupContact>();
+  for (const item of cart.OrderCartItem) {
+    const product = item.Inventory?.ProductVariant?.Product;
+    if (!product) continue;
+    const contact = toPickup(product);
+    contacts.set(JSON.stringify(contact), contact);
+  }
+
+  return {
+    organization: toOrg(cart.Organization!, resolve),
+    lines: [...cart.OrderCartItem]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((item) => toCartLine(item, resolve)),
+    selectedIds: cart.OrderCartItem.filter((item) => wanted.has(item.cart_item_id)).map((item) => item.cart_item_id),
+    student: {
+      name: [student?.first_name, student?.last_name].filter(Boolean).join(" ") || "Student",
+      contactNo: student?.contact_no ?? null,
+    },
+    pickupContacts: [...contacts.values()],
+  };
+}
+
+type OrderRow = {
+  order_id: string;
+  status: OrderStatus;
+  placed_at: string;
+  claimed_at: string | null;
+  pickup_deadline: string | null;
+  pickup_location: string | null;
+  OrderInventory: {
+    order_inventory_id: string;
+    quantity: number;
+    total_cost: number | string;
+    Inventory: { ProductVariant: VariantRow | null } | null;
+  }[];
+  Payment: { payment_id: string }[];
+  // One-to-one (unique order_id) → PostgREST may embed an object instead of an array.
+  Rating: { rating: number }[] | { rating: number } | null;
+};
+
+const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location,
+  OrderInventory (order_inventory_id, quantity, total_cost,
+    Inventory (ProductVariant (name, size, price_override, image_url,
+      Product (${PRODUCT_FIELDS}, Organization (${ORG_FIELDS}))))),
+  Payment (payment_id),
+  Rating (rating)`;
+
+function orderImageRefs(rows: OrderRow[]) {
+  return rows.flatMap((order) => order.OrderInventory.flatMap((line) => {
+    const variant = line.Inventory?.ProductVariant;
+    return [variant?.image_url ?? null, coverImage(variant?.Product), variant?.Product?.Organization?.OrganizationImage[0]?.image_url ?? null];
+  }));
+}
+
+function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
+  const products = row.OrderInventory.map((line) => line.Inventory?.ProductVariant?.Product).filter(Boolean) as ProductRow[];
+  const orgRow = products.find((product) => product.Organization)?.Organization ?? null;
+  const rating = Array.isArray(row.Rating) ? row.Rating[0] : row.Rating;
+  const lines = [...row.OrderInventory]
+    .sort((a, b) => a.order_inventory_id.localeCompare(b.order_inventory_id))
+    .map((line) => {
+      const variant = line.Inventory?.ProductVariant ?? null;
+      return {
+        productName: variant?.Product?.name ?? "Unavailable product",
+        variant: variant ? variantText(variant) : "",
+        imageUrl: resolve(variant?.image_url ?? null) ?? resolve(coverImage(variant?.Product)),
+        quantity: line.quantity,
+        totalCost: Number(line.total_cost),
+      };
+    });
+  return {
+    id: row.order_id,
+    reference: orderReference(row.order_id),
+    status: row.status,
+    placedAt: row.placed_at,
+    claimedAt: row.claimed_at,
+    pickupDeadline: row.pickup_deadline,
+    pickupLocation: row.pickup_location,
+    organization: orgRow ? toOrg(orgRow, resolve) : null,
+    lines,
+    totalItems: lines.reduce((sum, line) => sum + line.quantity, 0),
+    totalCost: lines.reduce((sum, line) => sum + line.totalCost, 0),
+    paid: row.Payment.length > 0,
+    rating: rating?.rating ?? null,
+    pickupContact: products[0] ? toPickup(products[0]) : null,
+  };
+}
+
+/** All of a student's orders, newest first. */
+export async function getStudentOrders(supabase: SupabaseClient, studentId: string): Promise<StudentOrder[]> {
+  const { data, error } = await supabase.from(ORDER_TABLE).select(ORDER_SELECT)
+    .eq("student_id", studentId)
+    .order("placed_at", { ascending: false })
+    .overrideTypes<OrderRow[], { merge: false }>();
+  if (error) throw new Error(`Failed to load orders: ${error.message}`, { cause: error });
+  const resolve = await resolveProductMedia(supabase, orderImageRefs(data));
+  return data.map((row) => toOrder(row, resolve));
+}
+
+/** One of the student's orders, or null. */
+export async function getStudentOrder(supabase: SupabaseClient, studentId: string, orderId: string) {
+  const { data, error } = await supabase.from(ORDER_TABLE).select(ORDER_SELECT)
+    .eq("student_id", studentId)
+    .eq("order_id", orderId)
+    .maybeSingle<OrderRow>();
+  if (error || !data) {
+    if (error) console.error("Could not load order", error);
+    return null;
+  }
+  const resolve = await resolveProductMedia(supabase, orderImageRefs([data]));
+  return toOrder(data, resolve);
+}

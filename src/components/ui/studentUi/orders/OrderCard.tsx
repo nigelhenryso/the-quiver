@@ -1,0 +1,87 @@
+import Link from "next/link";
+import { Star } from "lucide-react";
+import { formatPeso } from "@/src/lib/utils";
+import type { OrderStatus } from "@/src/types/enums";
+import type { StudentOrder } from "@/src/types/StudentOrders";
+
+export const STATUS_LABEL: Record<OrderStatus, string> = {
+  Processing: "Processing",
+  R4P: "Ready for Pick up",
+  Claimed: "Claimed",
+  Unclaimed: "Unclaimed",
+};
+
+const dateFormat = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" });
+const dateTimeFormat = new Intl.DateTimeFormat("en-PH", {
+  month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila",
+});
+
+export const formatOrderDate = (value: string) => dateFormat.format(new Date(value));
+const formatDeadline = (value: string) => dateTimeFormat.format(new Date(value));
+
+/** "Claimed: Nov 3, 2026" or "Claimed: N/A". */
+export const claimedLabel = (order: Pick<StudentOrder, "claimedAt">) =>
+  `Claimed: ${order.claimedAt ? formatOrderDate(order.claimedAt) : "N/A"}`;
+
+/** "Total 2 Items: ₱700.00" */
+export const totalLabel = (order: Pick<StudentOrder, "totalItems" | "totalCost">) =>
+  `Total ${order.totalItems} Item${order.totalItems === 1 ? "" : "s"}: ${formatPeso(order.totalCost, true)}`;
+
+function pickupNote(order: StudentOrder) {
+  if (!order.pickupDeadline) return null;
+  const where = order.pickupLocation ? ` at ${order.pickupLocation}` : "";
+  if (order.status === "R4P") return `Pick up by ${formatDeadline(order.pickupDeadline)}${where}`;
+  if (order.status === "Unclaimed") return `Failed to pick up by ${formatDeadline(order.pickupDeadline)}${where}`;
+  return null;
+}
+
+/** Figma: Student - Orders → Order Card. `showStatus` adds the status badge (All Purchases view). */
+export default function OrderCard({ order, showStatus }: { order: StudentOrder; showStatus: boolean }) {
+  const [first, ...rest] = order.lines;
+  const note = pickupNote(order);
+  return (
+    <li className="flex min-h-[115px] gap-5 rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] py-[10px] pl-5 pr-5 shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] sm:gap-[30px] sm:pl-[25px] sm:pr-[27.5px]">
+      <div className="h-[66px] w-[78px] shrink-0 overflow-hidden rounded-[5px] bg-[#B9D9A8] sm:h-[95px] sm:w-[114px]">
+        {first?.imageUrl && (
+          // eslint-disable-next-line @next/next/no-img-element -- signed storage URLs
+          <img src={first.imageUrl} alt="" className="size-full object-cover" />
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1 font-body">
+        <div className="flex flex-wrap items-center gap-x-[13px] gap-y-1">
+          <p className="font-heading text-[13px] leading-[21px] text-[#2F4531] lg:text-[16px]">{first?.productName ?? "Order"}</p>
+          {showStatus && (
+            <span className="min-w-[78px] rounded-[2.5px] border border-[#A7DCC0] bg-[#E3F6EC] px-2 py-[1px] text-center text-[12px] font-bold text-[#065F46]">
+              {STATUS_LABEL[order.status]}
+            </span>
+          )}
+        </div>
+        <p className="mt-[1px] text-[12px] text-[#2F4531] lg:text-[12px]">{order.organization?.name ?? ""}</p>
+        {first?.variant && <p className="mt-[4px] text-[12px] text-[#69856C] lg:text-[12px]">Variant: {first.variant}</p>}
+        {rest.length > 0 && (
+          <p className="mt-[4px] text-[12px] text-[#69856C] lg:text-[12px]">+ {rest.length} more item{rest.length === 1 ? "" : "s"}</p>
+        )}
+        <p className="mt-[4px] text-[12px] text-[#69856C] lg:text-[12px]">Order Reference ID# {order.reference}</p>
+        {note && <p className="mt-[4px] text-[12px] text-[#87A289] lg:text-[12px]">{note}</p>}
+      </div>
+
+      <div className="flex shrink-0 flex-col items-end pt-3 text-right font-body">
+        <p className="text-[12px] text-[#2F4531] lg:text-[14px]">{claimedLabel(order)}</p>
+        <p className="mt-[6.5px] font-heading text-[12px] text-[#199E72] lg:text-[15px]">{totalLabel(order)}</p>
+        {order.status === "Claimed" && (order.rating ? (
+          <p className="mt-[9.5px] flex items-center gap-1 text-[12px] font-bold text-[#199E72]" aria-label={`You rated this ${order.rating} out of 5`}>
+            <Star aria-hidden="true" size={10} className="fill-[#199E72] text-[#199E72]" /> Rated {order.rating}/5
+          </p>
+        ) : (
+          <Link
+            href={`/studentOrders/${order.id}/rate`}
+            className="mt-[9.5px] flex h-[30px] w-[58px] items-center justify-center rounded-[6px] border border-[#199E72] bg-[#F5FEF2] text-[12px] font-bold text-[#199E72] transition hover:bg-[#E3F6EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432]"
+          >
+            Rate Now
+          </Link>
+        ))}
+      </div>
+    </li>
+  );
+}

@@ -32,6 +32,10 @@ export type ProductDetails = {
   price: number;
   description: string | null;
   isPreOrder: boolean;
+  productLine: string | null;
+  sizeChartUrl: string | null;
+  /** Pre-order window; set for pre-order products. `open` = today (Manila) is within it. */
+  preOrder: { startDate: string | null; endDate: string | null; open: boolean } | null;
   organization: { id: string; name: string; acronym: string | null };
   media: ProductMedia[];
   optionGroups: ProductOptionGroup[];

@@ -15,6 +15,7 @@ export const STUDENT_ROUTES = [
   '/landing',
   '/cart',
   '/preOrderCart',
+  '/preOrders',
   '/checkout',
   '/organizations',
   '/products',
@@ -22,6 +23,7 @@ export const STUDENT_ROUTES = [
   '/studentPreOrders',
   '/studentProfile',
   '/success',
+  '/payments',
 ];
 
 /** Where each account type lands after logging in. */

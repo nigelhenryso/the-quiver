@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, ShoppingCart } from "lucide-react";
+import { MdShoppingCart } from "react-icons/md";
 import { addToOrderCart } from "@/src/actions/cartActions";
 import type { ProductDetails } from "@/src/types/ProductDetails";
 import MediaCarousel from "./MediaCarousel";
@@ -16,6 +16,7 @@ type Selection = Record<string, string | undefined>;
 export default function ProductOverview({ product, initialCartCount }: { product: ProductDetails; initialCartCount: number }) {
   const router = useRouter();
   const { optionGroups, combinations } = product;
+  const inStock = (combination: { stock: number }) => combination.stock > 0;
   const [selection, setSelection] = useState<Selection>(() =>
     // Pre-select groups that only have one option.
     Object.fromEntries(optionGroups.filter((group) => group.options.length === 1).map((group) => [group.key, group.options[0].id])),
@@ -30,6 +31,9 @@ export default function ProductOverview({ product, initialCartCount }: { product
     Object.values(choice).every((optionId) => !optionId || combination.optionIds.includes(optionId)));
 
   const allChosen = optionGroups.every((group) => selection[group.key]);
+  // Sizes only appear once a variant (color) is picked, so they can show that variant's stock.
+  const hasVariants = optionGroups.some((group) => group.key === "variant");
+  const visibleGroups = optionGroups.filter((group) => group.key !== "size" || !hasVariants || selection.variant);
   const selected = allChosen ? matching(selection)[0] ?? null : null;
   const maxQuantity = selected?.stock ?? 0;
 
@@ -55,11 +59,16 @@ export default function ProductOverview({ product, initialCartCount }: { product
     setMessage(null);
     setQuantity(1);
     setSelection((current) => {
-      if (current[groupKey] === optionId) return { ...current, [groupKey]: undefined };
+      if (current[groupKey] === optionId) {
+        // Un-picking the variant hides the sizes, so drop the size too.
+        return groupKey === "variant" ? { ...current, variant: undefined, size: undefined } : { ...current, [groupKey]: undefined };
+      }
       const next: Selection = { ...current, [groupKey]: optionId };
-      // Drop other choices that no longer combine with this one.
+      // Drop other choices that don't combine with this one or are sold out with it
+      // (ex: picking a variant clears a size that variant has no stock of).
       for (const group of optionGroups) {
-        if (group.key !== groupKey && next[group.key] && matching({ [groupKey]: optionId, [group.key]: next[group.key] }).length === 0) {
+        if (group.key !== groupKey && next[group.key]
+          && matching({ [groupKey]: optionId, [group.key]: next[group.key] }).every((combination) => !inStock(combination))) {
           next[group.key] = undefined;
         }
       }
@@ -77,64 +86,74 @@ export default function ProductOverview({ product, initialCartCount }: { product
         return;
       }
       setCartCount(result.cartCount);
-      if (thenCheckout) router.push("/cart");
+      if (thenCheckout) router.push(`/checkout?items=${result.cartItemId}`);
       else setMessage({ tone: "ok", text: `Added ${quantity} to your ${product.organization.acronym ?? product.organization.name} cart.` });
     });
   }
 
-  const outOfStock = combinations.every((combination) => combination.stock <= 0);
-  const buttonDisabled = pending || !selected || selected.stock <= 0;
+  const outOfStock = combinations.every((combination) => !inStock(combination));
+  const buttonDisabled = pending || !selected || !inStock(selected);
   const hint = outOfStock
     ? "Sold out"
     : !allChosen
-      ? `Choose ${optionGroups.filter((group) => !selection[group.key]).map((group) => group.name.toLowerCase()).join(" and ")}`
-      : selected && selected.stock <= 0
+      ? `Choose ${visibleGroups.filter((group) => !selection[group.key]).map((group) => group.name.toLowerCase()).join(" and ")}`
+      : selected && !inStock(selected)
         ? "This option is sold out"
         : selected && selected.stock <= 5
           ? `Only ${selected.stock} left`
           : null;
 
+  const optionWidth = (key: string) => (key === "size" ? "min-w-[42.5px]" : "min-w-[59.5px]");
+  const orgLabel = product.organization.acronym ?? product.organization.name;
+
   return (
     <>
-      <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-12">
-        <MediaCarousel media={media} name={product.name} focusUrl={focusUrl} />
+      <div className="flex flex-col gap-10 lg:flex-row lg:gap-[60px]">
+        <div className="w-full shrink-0 lg:w-[434px]">
+          <MediaCarousel media={media} name={product.name} focusUrl={focusUrl} />
+        </div>
 
-        <div className="font-body text-[#2F4531]">
-          <p className="text-xs text-[#5E9C79]">{product.organization.name}</p>
-          <h1 className="mt-1 font-heading text-3xl font-bold leading-tight text-[#2F4531] sm:text-[34px]">{product.name}</h1>
-          <p className="mt-2 text-lg font-bold">
+        <div className="min-w-0 font-body text-[#2F4531] lg:w-[366.5px]">
+          <p className="font-heading text-[12px] text-[#9DC0A0] lg:text-[14px]">
+            {product.organization.name}
+            {product.productLine && <> | {product.productLine}</>}
+          </p>
+          <h1 className="mt-[9.5px] font-heading text-[24px] leading-[1.05] text-[#2F4531] lg:text-[35px]">{product.name}</h1>
+          <p className="mt-[9.5px] font-heading text-[17px] text-[#2F4531] lg:text-[21px]">
             {minPrice === maxPrice ? peso(minPrice) : `${peso(minPrice)} – ${peso(maxPrice)}`}
           </p>
 
-          {product.reviews.length > 0 && (
-            <a href="#reviews" className="mt-3 inline-block rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#244432]">
-              <StarRating rating={product.averageRating} reviewCount={product.reviews.length} size={15} />
-            </a>
-          )}
+          <a
+            href="#reviews"
+            className="mt-[8.5px] inline-block rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#244432]"
+          >
+            <StarRating rating={product.averageRating} size={18} labelClassName="ml-[12px] text-[12px] font-medium text-black" />
+          </a>
 
-          <hr className="my-4 border-[#9ED3B5]" />
+          <hr className="mt-[7px] border-t border-[#9DC0A0]" />
 
-          {optionGroups.map((group) => (
-            <fieldset key={group.key} className="mb-4">
-              <legend className="mb-2 text-sm font-bold">{group.name}</legend>
-              <div className="flex flex-wrap gap-2">
+          {visibleGroups.map((group, groupIndex) => (
+            <fieldset key={group.key} className={groupIndex === 0 ? "mt-[13px]" : "mt-[12px]"}>
+              <legend className="font-heading text-[12px] leading-[26.5px] text-[#2F4531] lg:text-[14px]">{group.name}</legend>
+              <div className="flex flex-wrap gap-[9.5px]">
                 {group.options.map((option) => {
                   const active = selection[group.key] === option.id;
+                  // Stock of this option given the other choices — sizes follow the chosen variant's stock.
                   const fits = matching({ ...selection, [group.key]: option.id });
                   const unavailable = fits.length === 0;
-                  const soldOut = !unavailable && fits.every((combination) => combination.stock <= 0);
+                  const soldOut = !unavailable && fits.every((combination) => !inStock(combination));
+                  const stock = fits.reduce((sum, combination) => sum + Math.max(combination.stock, 0), 0);
                   return (
                     <button
                       key={option.id}
                       type="button"
                       aria-pressed={active}
                       onClick={() => choose(group.key, option.id)}
-                      title={soldOut ? "Sold out" : unavailable ? "Not available with your other choices" : undefined}
-                      className={`min-w-11 rounded-md border px-3 py-1.5 text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] ${
-                        active
-                          ? "border-[#1C9C6E] bg-[#1C9C6E] text-white"
-                          : "border-[#1C9C6E] bg-white text-[#1C9C6E] hover:bg-[#E6F8DF]"
-                      } ${soldOut || unavailable ? "opacity-50" : ""} ${soldOut ? "line-through" : ""}`}
+                      disabled={soldOut && !active}
+                      title={soldOut ? "Sold out" : unavailable ? "Not available with your other choices" : `${stock} in stock`}
+                      className={`h-[35px] rounded-[9px] border border-[#00B775] px-3 font-heading text-[12px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] ${optionWidth(group.key)} ${
+                        active ? "bg-[#199E72] text-white" : "bg-[#F5FEF2] text-[#199E72] hover:bg-[#E3F6EC]"
+                      } ${soldOut || unavailable ? "opacity-50" : ""} ${soldOut ? "cursor-not-allowed line-through" : ""}`}
                     >
                       {option.name}
                     </button>
@@ -144,38 +163,42 @@ export default function ProductOverview({ product, initialCartCount }: { product
             </fieldset>
           ))}
 
-          <div className="mb-5">
-            <p id="quantity-label" className="mb-2 text-sm font-bold">Quantity</p>
-            <div role="group" aria-labelledby="quantity-label" className="inline-flex items-center rounded-full border border-[#9ED3B5] bg-white">
+          <div className="mt-[19px]">
+            <p id="quantity-label" className="font-heading text-[12px] leading-[26.5px] text-[#2F4531] lg:text-[14px]">Quantity</p>
+            <div
+              role="group"
+              aria-labelledby="quantity-label"
+              className="flex h-[41px] w-[111.5px] items-center justify-between rounded-[24px] border border-[#00B775] bg-[#FDFCFC] px-[13px] font-heading text-[15px] text-[#199E72]"
+            >
               <button
                 type="button"
                 aria-label="Decrease quantity"
                 onClick={() => setQuantity((value) => Math.max(1, value - 1))}
                 disabled={quantity <= 1}
-                className="grid size-8 place-items-center rounded-full text-[#2F4531] disabled:opacity-30"
+                className="grid size-8 place-items-center rounded-full disabled:opacity-30"
               >
-                <Minus aria-hidden="true" size={14} />
+                -
               </button>
-              <output aria-live="polite" className="w-8 text-center text-sm">{quantity}</output>
+              <output aria-live="polite" className="w-10 text-center">{quantity}</output>
               <button
                 type="button"
                 aria-label="Increase quantity"
                 onClick={() => setQuantity((value) => Math.min(maxQuantity, value + 1))}
                 disabled={!selected || quantity >= maxQuantity}
-                className="grid size-8 place-items-center rounded-full text-[#2F4531] disabled:opacity-30"
+                className="grid size-8 place-items-center rounded-full disabled:opacity-30"
               >
-                <Plus aria-hidden="true" size={14} />
+                +
               </button>
             </div>
-            {hint && <p className="mt-2 text-xs text-[#5E9C79]">{hint}</p>}
+            {hint && <p className="mt-2 text-[12px] text-[#87A289]">{hint}</p>}
           </div>
 
-          <div className="space-y-2.5">
+          <div className="mt-[18px] space-y-[10px]">
             <button
               type="button"
               onClick={() => addToCart(false)}
               disabled={buttonDisabled}
-              className="h-10 w-full rounded-md bg-[#76CC2A] text-sm font-bold text-white shadow-sm transition hover:bg-[#67B624] disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-[47px] w-full rounded-[9px] border border-[#00B775] bg-[#76CD26] font-heading text-[15px] text-white transition hover:bg-[#67B624] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {pending ? "Adding…" : "Add to Order Cart"}
             </button>
@@ -183,32 +206,31 @@ export default function ProductOverview({ product, initialCartCount }: { product
               type="button"
               onClick={() => addToCart(true)}
               disabled={buttonDisabled}
-              className="h-10 w-full rounded-md bg-[#1C9C6E] text-sm font-bold text-white shadow-sm transition hover:bg-[#178660] disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-[47px] w-full rounded-[9px] border border-[#00B775] bg-[#199E72] font-heading text-[15px] text-white transition hover:bg-[#178660] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Buy Now
             </button>
           </div>
-          <p role="status" className={`mt-2 min-h-4 text-xs ${message?.tone === "error" ? "text-[#B3261E]" : "text-[#1C9C6E]"}`}>
+          <p role="status" className={`mt-2 min-h-6 text-[12px] ${message?.tone === "error" ? "text-[#B3261E]" : "text-[#199E72]"}`}>
             {message?.text}
           </p>
         </div>
       </div>
 
+      {/* Floating org cart */}
       <Link
-        href="/cart"
-        className="fixed bottom-6 left-6 z-40 flex items-center rounded-full font-body shadow-lg transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] motion-reduce:hover:scale-100"
+        href={`/cart?org=${product.organization.id}`}
+        className="group fixed bottom-6 left-4 z-40 flex items-center font-body transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] motion-reduce:hover:scale-100 lg:left-[51.5px]"
       >
-        <span className="relative z-10 grid size-14 place-items-center rounded-full bg-[#244432] text-white">
-          <ShoppingCart aria-hidden="true" size={26} />
-          {cartCount > 0 && (
-            <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-[#F5FEF2] px-1 text-[10px] font-bold text-[#244432] ring-2 ring-[#244432]">
-              {cartCount > 99 ? "99+" : cartCount}
-            </span>
-          )}
+        <span className="relative z-10 grid size-[57.5px] place-items-center rounded-full bg-[#2F4531] text-white shadow-[0px_4px_8px_rgba(0,0,0,0.3)] lg:h-[87px] lg:w-[90px]">
+          <MdShoppingCart aria-hidden="true" className="size-[35px] lg:size-[54px]" />
+          <span className="absolute -top-1 right-[1px] grid size-[21.5px] place-items-center rounded-full border-2 border-[#2F4531] bg-[#F5FEF2] text-[12px] font-extrabold text-[#4B6644] lg:-top-2 lg:right-[-4px] lg:size-[30.5px] lg:text-[17px]">
+            {cartCount > 99 ? "99+" : cartCount}
+          </span>
         </span>
-        <span className="-ml-5 rounded-r-full border border-[#AABDA8] bg-[#F5FEF2] py-2 pl-7 pr-5 text-center text-xs leading-tight text-[#2F4531]">
-          <span className="block font-bold">{product.organization.acronym ?? product.organization.name}</span>
-          Cart
+        <span className="-ml-[33.5px] flex h-[45.5px] w-[132px] flex-col items-center justify-center rounded-[30px] border border-[#C0BFBF] bg-[#F5FEF2] pl-[33.5px] text-center text-[12px] font-extrabold leading-tight text-[#4B6644]/80 lg:-ml-[63.5px] lg:h-[70px] lg:w-[198px] lg:pl-[63.5px] lg:text-[14.5px]">
+          <span>{orgLabel}</span>
+          <span>Cart</span>
           <span className="sr-only">, {cartCount} item{cartCount === 1 ? "" : "s"}</span>
         </span>
       </Link>
