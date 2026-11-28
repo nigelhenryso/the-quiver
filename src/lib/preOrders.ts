@@ -1,0 +1,17 @@
+/** Today's date in Manila as YYYY-MM-DD (pre-order dates are plain dates). */
+export function manilaToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
+}
+
+/** True when `today` is within the pre-order's start–end dates (no end date = open-ended). */
+export function isPreOrderOpen(
+  dates: { preorder_start_date: string | null; preorder_end_date: string | null },
+  today = manilaToday(),
+) {
+  const start = dates.preorder_start_date?.slice(0, 10);
+  const end = dates.preorder_end_date?.slice(0, 10);
+  return Boolean(start && start <= today && (!end || today <= end));
+}
+
+/** Most a student can pre-order of one option at a time. */
+export const PREORDER_MAX_QUANTITY = 10;

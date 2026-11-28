@@ -14,6 +14,8 @@ export type Product = {
     pickup_social_url: string | null;
     preorder_start_date: string | null;
     preorder_end_date: string | null;
+    product_line: string | null; // "Org's Product Line or Collection Name" on the details page
+    size_chart_url: string | null; // storage path of the size chart image
     last_inventory_edit_id: string | null;
     created_at: string;
     updated_at: string;

@@ -51,13 +51,13 @@ export default function MediaCarousel({ media, name, focusUrl }: { media: Produc
   const go = (next: number) => setIndex(Math.max(0, Math.min(count - 1, next)));
 
   if (count === 0) {
-    return <div aria-label="No photos yet" role="img" className="aspect-[4/5] w-full rounded-md bg-[#B9D9A8]" />;
+    return <div aria-label="No photos yet" role="img" className="aspect-[723/817] w-full rounded-[8.741px] bg-[#B9D9A8]" />;
   }
 
   return (
     <div className="w-full">
       <div
-        className="relative overflow-hidden rounded-md border-[3px] border-[#B9D9A8] bg-[#B9D9A8]"
+        className="relative overflow-hidden rounded-[8.741px] bg-[#B9D9A8]"
         role="region"
         aria-roledescription="carousel"
         aria-label={`${name} photos and video`}
@@ -80,7 +80,7 @@ export default function MediaCarousel({ media, name, focusUrl }: { media: Produc
           {media.map((item, slide) => (
             <div
               key={`${item.url}-${slide}`}
-              className="aspect-[4/5] w-full flex-[0_0_100%] overflow-hidden rounded-[3px]"
+              className="aspect-[723/817] w-full flex-[0_0_100%] overflow-hidden"
               role="group"
               aria-roledescription="slide"
               aria-label={`${slide + 1} of ${count}`}
