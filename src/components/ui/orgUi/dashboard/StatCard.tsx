@@ -31,7 +31,7 @@ export default function StatCard({ value, label, badge, footnote, linkLabel, hre
 
       <Link href={href} aria-label={`${label}: ${linkLabel}`} className="group flex h-full flex-col px-5 pb-3 pt-10">
         <p className="font-heading text-[44px] leading-none text-[#008A58]">{value}</p>
-        <h3 className="font-body mt-2 text-[15px] font-bold text-[#1E3A2C]">{label}</h3>
+        <h3 className="font-body mt-2 text-[20px] font-bold leading-tight text-[#1E3A2C]">{label}</h3>
 
         <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#BFE3C9] pt-2">
           <span className="font-body text-[11px] text-[#5E7A6A]">{footnote}</span>
