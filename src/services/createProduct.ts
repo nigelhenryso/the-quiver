@@ -1,16 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ProductSize } from "@/src/types/enums";
 import { PRODUCT_MEDIA_BUCKET, PRODUCT_MEDIA_LIMIT } from "./productMedia";
 
 export type VariantFields = {
-  color: string;
+  name: string;
   price: string;
   image: File | null;
   stock: Map<string, string>;
-  rowId?: string;
-  label?: string;
-  sizes?: string[];
+  rowId: string;
+  sizes: ProductSize[];
   savedImage?: SavedMedia | null;
-  existing?: Record<string, ExistingCombination>;
+  existing?: Partial<Record<string, ExistingCombination>>;
 };
 
 export type SavedMedia = { reference: string; url: string | null };
@@ -37,7 +37,6 @@ export type ProductSaveDraft = {
   video: File | SavedMedia | null;
   published: boolean;
   variants: VariantFields[];
-  sizes: string[];
   form: FormData;
   edit?: EditIdentity;
 };
@@ -94,7 +93,6 @@ export async function prepareProduct(supabase: SupabaseClient, draft: ProductSav
 
   const value = (name: string) => String(draft.form.get(name) ?? "").trim();
   const preorder = draft.form.has("pre-order");
-  const sizes = draft.sizes.length ? draft.sizes : [""];
 
   try {
     const images = [];
@@ -103,14 +101,15 @@ export async function prepareProduct(supabase: SupabaseClient, draft: ProductSav
     const combinations: Combination[] = [];
     for (const variant of draft.variants) {
       const imagePath = variant.image ? await upload(variant.image) : variant.savedImage?.reference ?? null;
-      for (const size of variant.sizes ?? sizes) {
-        const sizeKey = size.toLowerCase();
-        const existing = variant.existing && Object.hasOwn(variant.existing, sizeKey) ? variant.existing[sizeKey] : undefined;
+      const sizes = variant.sizes.length ? variant.sizes : [""];
+      for (const size of sizes) {
+        const existing = variant.existing?.[size];
         const price = Number(variant.price);
         combinations.push({
-          color: variant.color || null,
+          // The inventory RPC uses `color` as the wire field for the variant name.
+          color: variant.name.trim() || null,
           size: size || null,
-          stock: Number(variant.stock.get(sizeKey)),
+          stock: Number(variant.stock.get(size)),
           price: existing && price === Number(existing.price ?? draft.edit?.basePrice) ? existing.price : price,
           image_path: imagePath,
           ...(existing && { variant_id: existing.id, previous_stock: existing.stock }),

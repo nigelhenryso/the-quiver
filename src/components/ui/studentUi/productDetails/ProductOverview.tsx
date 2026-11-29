@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MdShoppingCart } from "react-icons/md";
 import { addToOrderCart } from "@/src/actions/cartActions";
-import type { ProductDetails } from "@/src/types/ProductDetails";
+import { ONE_SIZE_OPTION_ID, type ProductDetails } from "@/src/types/ProductDetails";
 import MediaCarousel from "./MediaCarousel";
 import StarRating from "./StarRating";
 
@@ -30,10 +30,17 @@ export default function ProductOverview({ product, initialCartCount }: { product
   const matching = (choice: Selection) => combinations.filter((combination) =>
     Object.values(choice).every((optionId) => !optionId || combination.optionIds.includes(optionId)));
 
-  const allChosen = optionGroups.every((group) => selection[group.key]);
-  // Sizes only appear once a variant (color) is picked, so they can show that variant's stock.
-  const hasVariants = optionGroups.some((group) => group.key === "variant");
-  const visibleGroups = optionGroups.filter((group) => group.key !== "size" || !hasVariants || selection.variant);
+  const variantGroup = optionGroups.find((group) => group.key === "variant");
+  const sizeGroup = optionGroups.find((group) => group.key === "size");
+  const sizesForVariant = sizeGroup?.options.filter((option) =>
+    matching({ variant: selection.variant, size: option.id }).length > 0) ?? [];
+  // A one-size variant can be purchased as soon as its name is selected.
+  const showSizes = (!variantGroup || selection.variant) && sizesForVariant.some((option) => option.id !== ONE_SIZE_OPTION_ID);
+  const visibleGroups = [
+    ...(variantGroup ? [variantGroup] : []),
+    ...(sizeGroup && showSizes ? [{ ...sizeGroup, options: sizesForVariant }] : []),
+  ];
+  const allChosen = visibleGroups.every((group) => selection[group.key]);
   const selected = allChosen ? matching(selection)[0] ?? null : null;
   const maxQuantity = selected?.stock ?? 0;
 
