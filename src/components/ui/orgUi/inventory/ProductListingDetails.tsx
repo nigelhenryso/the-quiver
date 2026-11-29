@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { CalendarDays, Plus, Trash2, X } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
+import { manilaToday } from "@/src/lib/preOrders";
 import type { VariantFields } from "@/src/services/createProduct";
 import type { EditableProduct } from "@/src/services/editProduct";
 import { PRODUCT_SIZES, type ProductSize } from "@/src/types/enums";
@@ -100,7 +101,7 @@ export default function ProductListingDetails({ variants, setVariants, existing 
             </div>
           )}
           <div className="max-w-[720px] space-y-4 sm:ml-9">
-            <PreOrderSwitch initialStart={existing?.preorder_start_date} initialEnd={existing?.preorder_end_date} />
+            <PreOrderSwitch initialStart={existing?.preorder_start_date} initialEnd={existing?.preorder_end_date} isNewProduct={!existing} />
             <ListingSwitch id="org-exclusive" label="Org-Exclusive" defaultChecked={existing?.is_for_members_only}>
               Make the product available to organization members only.
             </ListingSwitch>
@@ -125,9 +126,15 @@ function ListingInput({ id, label, required, disabled, currency, rowClassName = 
   );
 }
 
-function PreOrderSwitch({ initialStart, initialEnd }: { initialStart?: string | null; initialEnd?: string | null }) {
+function PreOrderSwitch({ initialStart, initialEnd, isNewProduct }: {
+  initialStart?: string | null;
+  initialEnd?: string | null;
+  isNewProduct: boolean;
+}) {
   const [startDate, setStartDate] = useState(initialStart ?? "");
   const [endDate, setEndDate] = useState(initialEnd ?? "");
+  const minStartDate = isNewProduct ? manilaToday() : undefined;
+  const minEndDate = startDate > (minStartDate ?? "") ? startDate : minStartDate;
 
   return (
     <ListingSwitch
@@ -136,8 +143,8 @@ function PreOrderSwitch({ initialStart, initialEnd }: { initialStart?: string | 
       defaultChecked={Boolean(initialStart && initialEnd)}
       details={
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-          <PreOrderDateField label="Starts from" name="pre-order-start" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
-          <PreOrderDateField label="until" name="pre-order-end" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} />
+          <PreOrderDateField label="Starts from" name="pre-order-start" value={startDate} min={minStartDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
+          <PreOrderDateField label="until" name="pre-order-end" value={endDate} min={minEndDate} onChange={(event) => setEndDate(event.target.value)} />
         </div>
       }
     >

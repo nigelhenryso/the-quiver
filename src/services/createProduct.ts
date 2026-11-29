@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { manilaToday } from "@/src/lib/preOrders";
 import type { ProductSize } from "@/src/types/enums";
 import { PRODUCT_MEDIA_BUCKET, PRODUCT_MEDIA_LIMIT } from "./productMedia";
 
@@ -72,6 +73,13 @@ export async function removeProductUploads(supabase: SupabaseClient, paths: stri
 }
 
 export async function prepareProduct(supabase: SupabaseClient, draft: ProductSaveDraft): Promise<PreparedProductSave> {
+  const value = (name: string) => String(draft.form.get(name) ?? "").trim();
+  const preorder = draft.form.has("pre-order");
+  const preorderStart = preorder ? value("pre-order-start") : null;
+  if (!draft.edit && preorderStart && preorderStart < manilaToday()) {
+    throw new Error("The pre-order start date must be today or later.");
+  }
+
   const files = [...draft.images, draft.video, ...draft.variants.map((variant) => variant.image)];
   if (files.some((file) => file instanceof File && file.size > PRODUCT_MEDIA_LIMIT)) {
     throw new Error("Each photo or video must be 30 MB or smaller.");
@@ -90,9 +98,6 @@ export async function prepareProduct(supabase: SupabaseClient, draft: ProductSav
     if (error) throw new Error(`Couldn’t upload ${file.name}. Please try again.`, { cause: error });
     return draft.edit ? `${PRODUCT_MEDIA_BUCKET}/${path}` : path;
   }
-
-  const value = (name: string) => String(draft.form.get(name) ?? "").trim();
-  const preorder = draft.form.has("pre-order");
 
   try {
     const images = [];
@@ -136,7 +141,7 @@ export async function prepareProduct(supabase: SupabaseClient, draft: ProductSav
       price,
       images,
       video_path: videoPath,
-      preorder_start_date: preorder ? value("pre-order-start") : null,
+      preorder_start_date: preorderStart,
       preorder_end_date: preorder ? value("pre-order-end") : null,
       combinations,
       ...(draft.edit && { edit_id: crypto.randomUUID(), expected_updated_at: draft.edit.version }),
