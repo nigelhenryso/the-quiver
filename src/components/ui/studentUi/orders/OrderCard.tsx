@@ -35,13 +35,24 @@ function pickupNote(order: StudentOrder) {
   return null;
 }
 
-/** Figma: Student - Orders → Order Card. `showStatus` adds the status badge (All Purchases view). */
-export default function OrderCard({ order, showStatus }: { order: StudentOrder; showStatus: boolean }) {
+/**
+ * Figma: Student - Orders → Order Card. `showStatus` adds the status badge (All Purchases view).
+ * The whole card opens the receipt (`onOpen`); "Rate Now" sits above that click area.
+ */
+export default function OrderCard({ order, showStatus, onOpen }: { order: StudentOrder; showStatus: boolean; onOpen?: () => void }) {
   const [first, ...rest] = order.lines;
   const note = pickupNote(order);
   return (
     <li className="relative flex min-h-[115px] items-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] py-4 pl-4 pr-6 shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:pl-[30.5px] lg:pr-[53.5px]">
       {/* Matches the cart row (Figma: Order Shopping Cart → Order Card), minus the checkbox. */}
+      {onOpen && (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`View receipt for order ${order.reference}`}
+          className="absolute inset-0 rounded-[7.5px] transition hover:bg-[#2F4531]/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432]"
+        />
+      )}
       <div className="h-[72px] w-[84px] shrink-0 overflow-hidden rounded-[5px] bg-[#B9D9A8] lg:h-[95.5px] lg:w-[114px]">
         {first?.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element -- signed storage URLs
@@ -77,7 +88,7 @@ export default function OrderCard({ order, showStatus }: { order: StudentOrder; 
         ) : (
           <Link
             href={`/studentOrders/${order.id}/rate`}
-            className="mt-[9.5px] flex h-[30px] w-[58px] items-center justify-center rounded-[6px] border border-[#199E72] bg-[#F5FEF2] text-[12px] font-bold text-[#199E72] transition hover:bg-[#E3F6EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432]"
+            className="relative z-10 mt-[9.5px] flex h-[30px] w-[58px] items-center justify-center rounded-[6px] border border-[#199E72] bg-[#F5FEF2] text-[12px] font-bold text-[#199E72] transition hover:bg-[#E3F6EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432]"
           >
             Rate Now
           </Link>

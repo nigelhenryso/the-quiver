@@ -25,6 +25,10 @@ type OrgRow = {
   organization_id: string;
   name: string;
   acronym: string | null;
+  contact_person: string | null;
+  contact_person_email: string | null;
+  contact_number: string | null;
+  contact_person_link: string | null;
   OrganizationImage: { image_url: string }[];
 };
 
@@ -63,7 +67,7 @@ type CartRow = {
   }[];
 };
 
-const ORG_FIELDS = "organization_id, name, acronym, OrganizationImage (image_url)";
+const ORG_FIELDS = "organization_id, name, acronym, contact_person, contact_person_email, contact_number, contact_person_link, OrganizationImage (image_url)";
 const PRODUCT_FIELDS = `product_id, name, price, is_active,
   ProductImage (image_url, position)`;
 
@@ -95,18 +99,13 @@ function toOrg(row: OrgRow, resolve: Resolve): OrgSummary {
   };
 }
 
-/** The organization's point person for pickups, or null if none is set. */
-async function getOrgPickupContact(supabase: SupabaseClient, organizationId: string): Promise<PickupContact | null> {
-  const { data } = await supabase.from(ORGANIZATION_TABLE)
-    .select("contact_person, contact_person_email, contact_number, contact_person_link")
-    .eq("organization_id", organizationId)
-    .maybeSingle<{ contact_person: string | null; contact_person_email: string | null; contact_number: string | null; contact_person_link: string | null }>();
-  if (!data) return null;
+/** An organization's pickup point person, or null if none is set. */
+function toPickupContact(org: Pick<OrgRow, "contact_person" | "contact_person_email" | "contact_number" | "contact_person_link">): PickupContact | null {
   const contact = {
-    person: data.contact_person?.trim() || null,
-    email: data.contact_person_email?.trim() || null,
-    number: data.contact_number?.trim() || null,
-    link: data.contact_person_link?.trim() || null,
+    person: org.contact_person?.trim() || null,
+    email: org.contact_person_email?.trim() || null,
+    number: org.contact_number?.trim() || null,
+    link: org.contact_person_link?.trim() || null,
   };
   return contact.person || contact.email || contact.number || contact.link ? contact : null;
 }
@@ -208,7 +207,7 @@ export async function getCheckout(
 
   const resolve = await resolveProductMedia(supabase, cartImageRefs(carts));
 
-  const pickupContact = await getOrgPickupContact(supabase, cart.Organization!.organization_id);
+  const pickupContact = toPickupContact(cart.Organization!);
 
   return {
     organization: toOrg(cart.Organization!, resolve),
@@ -237,16 +236,25 @@ type OrderRow = {
     total_cost: number | string;
     Inventory: { ProductVariant: VariantRow | null } | null;
   }[];
-  Payment: { payment_id: string }[];
+  discount: number | string | null;
+  maya_checkout_id: string | null;
+  Payment: {
+    payment_id: string;
+    amount: number | string;
+    made_at: string;
+    reference: string | null;
+    receipt_number: string | null;
+    PaymentMode: { name: string } | null;
+  }[];
   // One-to-one (unique order_id) → PostgREST may embed an object instead of an array.
   Rating: { rating: number }[] | { rating: number } | null;
 };
 
-const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location,
+const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, discount, maya_checkout_id,
   OrderInventory (order_inventory_id, quantity, total_cost,
     Inventory (ProductVariant (name, size, price_override, image_url,
       Product (${PRODUCT_FIELDS}, Organization (${ORG_FIELDS}))))),
-  Payment (payment_id),
+  Payment (payment_id, amount, made_at, reference, receipt_number, PaymentMode (name)),
   Rating (rating)`;
 
 function orderImageRefs(rows: OrderRow[]) {
@@ -269,9 +277,11 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
         variant: variant ? variantText(variant) : "",
         imageUrl: resolve(variant?.image_url ?? null) ?? resolve(coverImage(variant?.Product)),
         quantity: line.quantity,
+        unitPrice: line.quantity > 0 ? Number(line.total_cost) / line.quantity : 0,
         totalCost: Number(line.total_cost),
       };
     });
+  const payment = row.Payment[0];
   return {
     id: row.order_id,
     reference: orderReference(row.order_id),
@@ -286,6 +296,18 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
     totalCost: lines.reduce((sum, line) => sum + line.totalCost, 0),
     paid: row.Payment.length > 0,
     rating: rating?.rating ?? null,
+    discount: Number(row.discount ?? 0),
+    paymentChoice: row.maya_checkout_id ? "online" : "ftf",
+    payment: payment
+      ? {
+        amount: Number(payment.amount),
+        paidAt: payment.made_at,
+        mode: payment.PaymentMode?.name ?? null,
+        reference: payment.reference,
+        receiptNumber: payment.receipt_number,
+      }
+      : null,
+    pickupContact: orgRow ? toPickupContact(orgRow) : null,
   };
 }
 
