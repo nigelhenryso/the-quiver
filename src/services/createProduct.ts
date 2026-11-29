@@ -53,10 +53,6 @@ export type PreparedProduct = {
   price: number;
   images: string[];
   video_path: string | null;
-  pickup_contact_person: string;
-  pickup_contact_email: string;
-  pickup_contact_number: string;
-  pickup_social_url: string | null;
   preorder_start_date: string | null;
   preorder_end_date: string | null;
   combinations: Combination[];
@@ -141,10 +137,6 @@ export async function prepareProduct(supabase: SupabaseClient, draft: ProductSav
       price,
       images,
       video_path: videoPath,
-      pickup_contact_person: value("contact-person"),
-      pickup_contact_email: value("contact-email"),
-      pickup_contact_number: value("contact-number"),
-      pickup_social_url: value("contact-social-url") || null,
       preorder_start_date: preorder ? value("pre-order-start") : null,
       preorder_end_date: preorder ? value("pre-order-end") : null,
       combinations,

@@ -8,10 +8,6 @@ export type Product = {
     is_active: boolean;
     is_for_members_only: boolean;
     cover_video_path: string | null;
-    pickup_contact_person: string | null;
-    pickup_contact_email: string | null;
-    pickup_contact_number: string | null;
-    pickup_social_url: string | null;
     preorder_start_date: string | null;
     preorder_end_date: string | null;
     product_line: string | null; // "Org's Product Line or Collection Name" on the details page
