@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { MdChevronLeft, MdChevronRight } from "react-icons/md";
 import OrderCard, { STATUS_LABEL } from "./OrderCard";
+import OrderReceiptModal from "./OrderReceiptModal";
 import OrgTabs from "./OrgTabs";
 import type { OrderStatus } from "@/src/types/enums";
 import type { OrgSummary, StudentOrder } from "@/src/types/StudentOrders";
@@ -13,6 +15,9 @@ export const ORDER_FILTERS: { key: string; label: string; status: OrderStatus | 
   { key: "claimed", label: STATUS_LABEL.Claimed, status: "Claimed" },
   { key: "unclaimed", label: STATUS_LABEL.Unclaimed, status: "Unclaimed" },
 ];
+
+/** Orders shown per page. */
+const PAGE_SIZE = 5;
 
 function ordersHref(org: string | null, status: string) {
   const params = new URLSearchParams();
@@ -44,15 +49,23 @@ export default function OrdersClient({
     () => (ORDER_FILTERS.some((entry) => entry.key === initialStatus) ? initialStatus : "all"),
   );
   const filter = ORDER_FILTERS.find((entry) => entry.key === statusKey) ?? ORDER_FILTERS[0];
+  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const receipt = orders.find((order) => order.id === receiptId) ?? null;
 
   function show(org: string | null, status: string) {
     setActiveOrg(org);
     setStatusKey(status);
+    setPage(1);
     window.history.replaceState(null, "", ordersHref(org, status));
   }
 
-  const shown = orders.filter((order) =>
+  const matching = orders.filter((order) =>
     order.organization?.id === activeOrg && (!filter.status || order.status === filter.status));
+  const pageCount = Math.max(1, Math.ceil(matching.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const shown = matching.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageButtonClass = "grid h-8 min-w-8 place-items-center rounded-[9px] px-2 font-heading text-[12px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] disabled:cursor-not-allowed disabled:opacity-30 lg:text-[13px]";
 
   return (
     <div className="font-body">
@@ -82,10 +95,47 @@ export default function OrdersClient({
           <p className="py-16 text-center font-body text-[12px] text-[#87A289]">No {filter.status ? `${filter.label.toLowerCase()} ` : ""}orders here.</p>
         ) : (
           <ul className="mt-[27px] space-y-[26px]">
-            {shown.map((order) => <OrderCard key={order.id} order={order} showStatus={!filter.status} />)}
+            {shown.map((order) => (
+              <OrderCard key={order.id} order={order} showStatus={!filter.status} onOpen={() => setReceiptId(order.id)} />
+            ))}
           </ul>
         )}
+        {pageCount > 1 && (
+          <nav aria-label="Order pages" className="mt-[26px] flex items-center justify-center gap-1.5 text-[#2F4531]">
+            <button
+              type="button"
+              onClick={() => setPage(currentPage - 1)}
+              disabled={currentPage === 1}
+              aria-label="Previous page"
+              className={`${pageButtonClass} hover:bg-[#E3F6EC]`}
+            >
+              <MdChevronLeft aria-hidden="true" size={20} />
+            </button>
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
+              <button
+                key={number}
+                type="button"
+                onClick={() => setPage(number)}
+                aria-label={`Page ${number}`}
+                aria-current={number === currentPage ? "page" : undefined}
+                className={`${pageButtonClass} ${number === currentPage ? "bg-[#2F4531] text-[#F5FEF2]" : "hover:bg-[#E3F6EC]"}`}
+              >
+                {number}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setPage(currentPage + 1)}
+              disabled={currentPage === pageCount}
+              aria-label="Next page"
+              className={`${pageButtonClass} hover:bg-[#E3F6EC]`}
+            >
+              <MdChevronRight aria-hidden="true" size={20} />
+            </button>
+          </nav>
+        )}
       </section>
+      {receipt && <OrderReceiptModal key={receipt.id} order={receipt} onClose={() => setReceiptId(null)} />}
     </div>
   );
 }

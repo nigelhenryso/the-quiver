@@ -52,7 +52,17 @@ export type StudentOrderLine = {
   variant: string;
   imageUrl: string | null;
   quantity: number;
+  unitPrice: number;
   totalCost: number;
+};
+
+/** The recorded payment of an order (online orders paid through Maya). */
+export type StudentOrderPayment = {
+  amount: number;
+  paidAt: string;
+  mode: string | null; // PaymentMode name, ex: "Maya Wallet"
+  reference: string | null; // Maya payment id
+  receiptNumber: string | null;
 };
 
 export type StudentOrder = {
@@ -69,4 +79,10 @@ export type StudentOrder = {
   totalCost: number;
   paid: boolean;
   rating: number | null;
+  discount: number;
+  /** How the student chose to pay at checkout. */
+  paymentChoice: "online" | "ftf";
+  payment: StudentOrderPayment | null;
+  /** The organization's pickup point person. */
+  pickupContact: PickupContact | null;
 };
