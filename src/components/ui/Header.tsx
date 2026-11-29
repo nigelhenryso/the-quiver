@@ -2,7 +2,7 @@
 
 import { Button } from './Button';
 import { Search } from 'lucide-react';
-import { QuiverLogo, ShoppingCartLogo, NotificationBellLogo, UserLogo, MarketLogo } from './logos';
+import { QuiverLogo, ShoppingCartLogo, UserLogo, MarketLogo } from './logos';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import SignUpModal from './authModals/SignUpModal';
@@ -265,7 +265,7 @@ export const Header = ({
                     </span>
                   </span>
                 </label>
-                <div className="flex h-9 shrink-0 items-center gap-4 border-l border-[#00B775] pl-4 lg:grid lg:h-[70%] lg:grid-cols-3 lg:justify-items-center lg:gap-0 lg:pl-2"> {/* NAV OPTIONS */}
+                <div className="flex h-9 shrink-0 items-center justify-evenly gap-5 border-l border-[#00B775] pl-5 lg:h-[70%] lg:w-full lg:gap-0 lg:pl-0"> {/* NAV OPTIONS: divider right after the search bar, cart + account spread evenly across the rest */}
                   <div ref={cartMenuRef} className="relative">
                     <button
                       type="button"
@@ -273,28 +273,14 @@ export const Header = ({
                       aria-haspopup="menu"
                       aria-expanded={isCartMenuOpen}
                       onClick={() => goToCart('/cart')}
-                      className="flex items-center gap-1 rounded text-white transition-colors hover:text-[#b9dccf] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      className="flex items-center rounded text-white transition-colors hover:text-[#b9dccf] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     >
-                      <ShoppingCartLogo width={16} height={16}/>
-                      <svg
-                        width="7"
-                        height="5"
-                        viewBox="0 0 7 5"
-                        aria-hidden="true"
-                        className={`transition-transform ${isCartMenuOpen ? 'rotate-180' : ''}`}
-                      >
-                      </svg>
+                      {/* Same 1px nudge as the Button logos, so the cart and account icons line up. */}
+                      <span className="flex translate-y-px items-center">
+                        <ShoppingCartLogo width={16} height={16}/>
+                      </span>
                     </button>
                   </div>
-                  <Button
-                    primary
-                    size="small"
-                    type='nav'
-                    textColor='#FFFFFF'
-                    hoverTextColor='#b9dccf'
-                    logo={<NotificationBellLogo width={16} height={16}/>}
-                    fontSize={20}
-                  />
                   <div ref={userMenuRef} className="relative">
                     <Button
                       primary
@@ -394,16 +380,6 @@ export const Header = ({
                 
                 <div className="mx-[45px] flex items-center gap-[30px]"> {/* NAV OPTIONS */}
                   <div className="h-9 w-px self-stretch bg-[#00B775]"></div>
-                  <Button
-                    primary
-                    size="small"
-                    type='nav'
-                    textColor='#FFFFFF'
-                    hoverTextColor='#b9dccf'
-                    onClick={onCreateAccount}
-                    logo={<NotificationBellLogo width={16} height={16}/>}
-                    fontSize={20}
-                  />
                   <div ref={userMenuRef} className="relative">
                     <Button
                       primary
