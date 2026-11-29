@@ -24,7 +24,7 @@ export default function SalesStatCard({
 
   return (
     <StatCard
-      value={formatPeso(salesByPeriod[period])}
+      value={formatPeso(salesByPeriod[period], true)}
       label={`Total ${period} Sales`}
       badge={dropdown}
       linkLabel="View Sales Data"
