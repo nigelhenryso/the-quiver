@@ -46,7 +46,13 @@ export default function ProductReviews({ reviews }: { reviews: ProductReview[] }
       ) : shown.length === 0 ? (
         <p className="mt-4 pl-[13px] text-[12px] text-[#87A289]">No {stars}-star reviews yet.</p>
       ) : (
-        <ul className="mt-[10px] space-y-[12.5px] lg:ml-[13px] lg:w-[715px]">
+        // Reviews scroll in their own box (about three cards tall) instead of stretching the page.
+        <div
+          tabIndex={0}
+          aria-label="Customer reviews list"
+          className="mt-[10px] max-h-[560px] overflow-y-auto overscroll-contain rounded-[7.5px] pb-2 pr-2 [scrollbar-color:#9DC0A0_transparent] [scrollbar-width:thin] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#244432] lg:w-[737.5px]"
+        >
+        <ul className="space-y-[12.5px] pt-[2px] lg:ml-[13px] lg:w-[715px]">
           {shown.map((review) => (
             <li
               key={review.id}
@@ -88,6 +94,7 @@ export default function ProductReviews({ reviews }: { reviews: ProductReview[] }
             </li>
           ))}
         </ul>
+        </div>
       )}
     </section>
   );

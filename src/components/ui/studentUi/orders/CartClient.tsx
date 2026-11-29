@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MdAdd, MdKeyboardArrowDown, MdRemove } from "react-icons/md";
@@ -11,6 +11,9 @@ import DesignCheckbox from "./DesignCheckbox";
 import OrgTabs from "./OrgTabs";
 
 const canCheckOut = (line: CartLine) => line.available && line.stock > 0 && line.quantity <= line.stock;
+
+/** How long to wait after the last +/- click before saving the quantity. */
+const QUANTITY_SAVE_DELAY_MS = 400;
 
 /** Figma: Student - Order Shopping Cart → Order Card. */
 function CartRow({
@@ -81,7 +84,7 @@ function CartRow({
           type="button"
           aria-label="Decrease quantity"
           onClick={() => onQuantity(line.quantity - 1)}
-          disabled={busy || line.quantity <= 1}
+          disabled={line.quantity <= 1}
           className="grid size-6 place-items-center text-[#2F4531] disabled:opacity-30"
         >
           <MdRemove aria-hidden="true" size={14.5} />
@@ -93,7 +96,7 @@ function CartRow({
           type="button"
           aria-label="Increase quantity"
           onClick={() => onQuantity(line.quantity + 1)}
-          disabled={busy || !selectable || line.quantity >= line.stock}
+          disabled={!selectable || line.quantity >= line.stock}
           className="grid size-6 place-items-center text-[#2F4531] disabled:opacity-30"
         >
           <MdAdd aria-hidden="true" size={14.5} />
@@ -112,10 +115,31 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
   const [pending, startTransition] = useTransition();
 
   const cart = carts.find((entry) => entry.organization.id === activeId) ?? carts[0] ?? null;
-  const [lines, setOptimisticQuantity] = useOptimistic(
-    cart?.lines ?? [],
-    (current, change: { id: string; quantity: number }) =>
-      current.map((line) => (line.cartItemId === change.id ? { ...line, quantity: change.quantity } : line)),
+  // Quantities live on the client: +/- change them instantly and never wait on (or disable for) the server.
+  // Each line's latest quantity is saved in the background once the clicking stops.
+  const [localQuantities, setLocalQuantities] = useState<Record<string, number>>({});
+  const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  /** Last quantity the server accepted per line, to fall back to if a save fails. */
+  const savedQuantities = useRef(new Map<string, number>());
+  /** The save currently running per line; saves for one line run one after another, never out of order. */
+  const saving = useRef(new Map<string, Promise<void>>());
+
+  useEffect(() => {
+    for (const line of carts.flatMap((entry) => entry.lines)) {
+      if (!saving.current.has(line.cartItemId) && !saveTimers.current.has(line.cartItemId)) {
+        savedQuantities.current.set(line.cartItemId, line.quantity);
+      }
+    }
+  }, [carts]);
+  useEffect(() => {
+    const timers = saveTimers.current;
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, []);
+
+  const lines = useMemo(
+    () => (cart?.lines ?? []).map((line) =>
+      line.cartItemId in localQuantities ? { ...line, quantity: localQuantities[line.cartItemId] } : line),
+    [cart?.lines, localQuantities],
   );
 
   const selected = useMemo(
@@ -134,6 +158,18 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
     });
   }
 
+  function forgetLocal(ids: string[]) {
+    for (const id of ids) {
+      clearTimeout(saveTimers.current.get(id));
+      saveTimers.current.delete(id);
+    }
+    setLocalQuantities((current) => {
+      const next = { ...current };
+      for (const id of ids) delete next[id];
+      return next;
+    });
+  }
+
   function run(action: () => Promise<{ ok: boolean; message?: string }>) {
     setMessage(null);
     startTransition(async () => {
@@ -142,11 +178,47 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
     });
   }
 
-  function changeQuantity(id: string, quantity: number) {
-    run(async () => {
-      setOptimisticQuantity({ id, quantity });
-      return updateCartItemQuantity(id, quantity);
+  /** Saves a line's quantity after any save already running for it. */
+  function save(id: string, quantity: number) {
+    const previous = saving.current.get(id) ?? Promise.resolve();
+    const next = previous.then(async () => {
+      const result = await updateCartItemQuantity(id, quantity).catch(() => ({ ok: false as const, message: "Couldn't update the quantity." }));
+      if (result.ok) {
+        savedQuantities.current.set(id, quantity);
+        return;
+      }
+      setMessage(result.message);
+      // Undo only if no newer click is waiting to be saved.
+      if (!saveTimers.current.has(id) && saving.current.get(id) === next) {
+        const fallback = savedQuantities.current.get(id);
+        if (fallback !== undefined) setLocalQuantities((current) => ({ ...current, [id]: fallback }));
+      }
+    }).finally(() => {
+      if (saving.current.get(id) === next) saving.current.delete(id);
     });
+    saving.current.set(id, next);
+    return next;
+  }
+
+  function changeQuantity(id: string, quantity: number) {
+    setMessage(null);
+    setLocalQuantities((current) => ({ ...current, [id]: quantity }));
+    clearTimeout(saveTimers.current.get(id));
+    saveTimers.current.set(id, setTimeout(() => {
+      saveTimers.current.delete(id);
+      save(id, quantity);
+    }, QUANTITY_SAVE_DELAY_MS));
+  }
+
+  /** Saves any quantity changes still waiting, and waits for every save to finish. */
+  async function flushQuantities() {
+    for (const [id, timer] of saveTimers.current) {
+      clearTimeout(timer);
+      saveTimers.current.delete(id);
+      const quantity = localQuantities[id];
+      if (quantity !== undefined) save(id, quantity);
+    }
+    await Promise.all(saving.current.values());
   }
 
   function remove() {
@@ -154,15 +226,32 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
       setMessage("Select the items you want to remove.");
       return;
     }
-    run(() => removeCartItems(selected.map((line) => line.cartItemId)));
+    const ids = selected.map((line) => line.cartItemId);
+    forgetLocal(ids);
+    run(async () => {
+      await Promise.all(ids.map((id) => saving.current.get(id)));
+      return removeCartItems(ids);
+    });
   }
 
-  function placeOrder() {
+  function changeOption(id: string, inventoryId: string) {
+    run(async () => {
+      await flushQuantities();
+      const result = await changeCartItemVariant(id, inventoryId);
+      // The server may merge lines here, so take its quantities from now on.
+      if (result.ok) setLocalQuantities({});
+      return result;
+    });
+  }
+
+  async function placeOrder() {
     if (selected.length === 0) {
       setMessage("Select at least one item to order.");
       return;
     }
-    router.push(`/checkout?items=${selected.map((line) => line.cartItemId).join(",")}`);
+    const ids = selected.map((line) => line.cartItemId);
+    await flushQuantities();
+    router.push(`/checkout?items=${ids.join(",")}`);
   }
 
   if (!cart) {
@@ -209,7 +298,7 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
                 checked={canCheckOut(line) && !unchecked.has(line.cartItemId)}
                 onToggle={() => toggle(line.cartItemId)}
                 onQuantity={(quantity) => changeQuantity(line.cartItemId, quantity)}
-                onOption={(inventoryId) => run(() => changeCartItemVariant(line.cartItemId, inventoryId))}
+                onOption={(inventoryId) => changeOption(line.cartItemId, inventoryId)}
                 busy={pending}
               />
             ))}
