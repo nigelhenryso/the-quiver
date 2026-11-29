@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createClient } from "@/src/lib/supabase/server";
 import { RATING_TABLE } from "@/src/lib/supabase/tables";
-import { startMayaCheckout } from "@/src/services/onlinePaymentService";
+import { cancelFailedOnlineOrder, markOnlineOrder, startMayaCheckout } from "@/src/services/onlinePaymentService";
 import type { PaymentChoice } from "@/src/types/StudentOrders";
 
 export type PlaceOrderResult = { ok: true; orderId: string; redirectTo: string } | { ok: false; message: string };
@@ -53,9 +53,13 @@ export async function placeOrder(
   revalidatePath("/studentOrders");
 
   if (payment === "online") {
+    await markOnlineOrder(supabase, orderId, "pending");
     const checkout = await startMayaCheckout(supabase, user.id, orderId, await siteOrigin());
-    // The order exists either way; if Maya couldn't start, the payment page offers a retry.
-    return { ok: true, orderId, redirectTo: checkout.ok ? checkout.redirectUrl : `/payments/maya?order=${orderId}&result=error` };
+    if (checkout.ok) return { ok: true, orderId, redirectTo: checkout.redirectUrl };
+    // Maya couldn't start: undo the order so the stock isn't held and the items go back to the cart.
+    await cancelFailedOnlineOrder(supabase, orderId);
+    revalidatePath("/cart");
+    return { ok: true, orderId, redirectTo: `/payments/maya?order=${orderId}&result=error` };
   }
   return { ok: true, orderId, redirectTo: `/success?order=${orderId}&payment=ftf` };
 }

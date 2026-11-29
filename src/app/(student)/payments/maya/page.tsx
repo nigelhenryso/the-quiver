@@ -1,5 +1,7 @@
 // Maya Checkout (sandbox) return page: /payments/maya?order=<order_id>&result=success|failure|cancel|error
 // Confirms the payment with Maya (never trusts `result` alone), records it, then shows the success page.
+// A failed / cancelled payment (or a checkout that couldn't open) undoes the order: stock goes back and
+// the items return to the cart.
 
 import { Suspense } from "react";
 import Link from "next/link";
@@ -31,12 +33,32 @@ async function MayaReturn({ searchParams }: { searchParams: SearchParams }) {
   if (!user) redirect("/");
   if (!orderId) redirect("/studentOrders");
 
-  const check = await confirmMayaPayment(supabase, user.id, orderId);
-  if (check.status === "not_found") redirect("/studentOrders");
+  const check = await confirmMayaPayment(supabase, user.id, orderId, result);
   if (check.status === "paid") redirect(`/success?order=${orderId}&payment=online`);
+  // Gone after a failed payment = already undone (ex: this page was refreshed).
+  const cancelled = check.status === "cancelled" || (check.status === "not_found" && result in HEADLINE);
+  if (check.status === "not_found" && !cancelled) redirect("/studentOrders");
 
   const buttonClass =
     "flex h-[47px] w-[189.5px] items-center justify-center rounded-[9px] border border-[#00B775] bg-[#008A58] font-heading text-[15px] text-white transition hover:bg-[#00754B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2F4531]";
+
+  if (cancelled) {
+    return (
+      <div className="mx-auto w-full max-w-[590px]">
+        <div className="flex min-h-[314.5px] flex-col items-center justify-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 pb-[36px] pt-[27px] text-center font-heading text-[15.5px] text-[#199E72] shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:text-[21px]">
+          <MdOutlinePayments aria-hidden="true" size={75} />
+          <h1 className="mt-[24px]">{HEADLINE[result] ?? "Payment Not Completed."}</h1>
+          <p>Nothing was charged, and your order was not placed.</p>
+          <p>Your items are back in your cart.</p>
+        </div>
+        <div className="mt-[32.5px] flex flex-wrap items-start justify-center gap-x-[122.5px] gap-y-6">
+          <Link href="/cart" className={buttonClass}>Back to Cart</Link>
+          <Link href="/studentOrders" className={buttonClass}>Return to Orders Page</Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-[590px]">
       <div className="flex min-h-[314.5px] flex-col items-center justify-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 pb-[36px] pt-[27px] text-center font-heading text-[15.5px] text-[#199E72] shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:text-[21px]">

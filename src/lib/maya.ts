@@ -64,7 +64,15 @@ export type MayaPayment = {
   amount: number;
   currency: string;
   requestReferenceNumber: string;
+  /** Issuer reference number; what QR Ph receipts show. */
+  receiptNumber: string | null;
+  /** How the buyer paid: fundSource.type (maya-wallet, card, qrph, …). */
+  fundSource: string | null;
+  /** When Maya says the payment happened (ISO). */
+  paidAt: string | null;
 };
+
+const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
 
 /** Payments Maya has for one of our reference numbers (several if the buyer retried). */
 export async function getMayaPayments(referenceNumber: string): Promise<MayaPayment[]> {
@@ -83,5 +91,8 @@ export async function getMayaPayments(referenceNumber: string): Promise<MayaPaym
     amount: Number(payment.amount ?? (payment.totalAmount as { value?: unknown } | undefined)?.value ?? 0),
     currency: String(payment.currency ?? "PHP"),
     requestReferenceNumber: String(payment.requestReferenceNumber ?? referenceNumber),
+    receiptNumber: text(payment.receiptNumber),
+    fundSource: text((payment.fundSource as { type?: unknown } | undefined)?.type),
+    paidAt: text(payment.paymentAt) ?? text(payment.updatedAt) ?? text(payment.createdAt),
   }));
 }

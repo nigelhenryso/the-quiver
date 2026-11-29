@@ -28,7 +28,7 @@ const sections = [
 
 // video rules from the design: MP4, max 30 MB, 10-60s, not bigger than 1280x1280
 const VIDEO_MAX_BYTES = 30 * 1024 * 1024;
-const VIDEO_MIN_SECONDS = 10;
+const VIDEO_MIN_SECONDS = 5;
 const VIDEO_MAX_SECONDS = 60;
 const VIDEO_MAX_SIZE_PX = 1280;
 
@@ -48,7 +48,7 @@ function checkVideo(file: File): Promise<string | null> {
     video.preload = "metadata";
     video.onloadedmetadata = () => {
       if (video.duration < VIDEO_MIN_SECONDS || video.duration > VIDEO_MAX_SECONDS) {
-        done("Video must be 10 to 60 seconds long.");
+        done("Video must be 5 to 60 seconds long.");
       } else if (video.videoWidth > VIDEO_MAX_SIZE_PX || video.videoHeight > VIDEO_MAX_SIZE_PX) {
         done("Video resolution should not exceed 1280x1280px.");
       } else {
@@ -283,7 +283,7 @@ export default function AddProductForm({ categories, showListingDetails = false,
             <div className={`${lato.className} pt-3 text-[12px] leading-relaxed text-[#6B7770] ${showListingDetails ? "sm:self-center sm:pt-0" : ""}`}>
               <ol className="list-inside list-decimal">
                 <li>Size: Max 30 MB, resolution should not exceed 1280x1280px</li>
-                <li>Duration: 10-60s</li>
+                <li>Duration: 5-60s</li>
                 <li>Format: MP4</li>
               </ol>
               {/* shows when the picked file breaks one of the rules above */}

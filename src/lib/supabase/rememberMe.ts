@@ -38,6 +38,8 @@ export function applyRememberMe(
 export const LAST_SEEN_COOKIE = 'quiver-last-seen';
 export const HEARTBEAT_MS = 10 * 1000; // how often an open tab stamps LAST_SEEN_COOKIE
 export const IDLE_LOGOUT_MS = 30 * 1000; // must stay a few heartbeats above HEARTBEAT_MS, never 0
+/** How long a student may stay on an outside page we sent them to (Maya Checkout) without being logged out. */
+export const AWAY_GRACE_MS = 30 * 60 * 1000;
 
 /** True while the "Remember me" window is still open. */
 export function isRemembered(rememberUntil: string | undefined) {
