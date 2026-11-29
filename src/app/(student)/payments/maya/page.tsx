@@ -1,7 +1,8 @@
 // Maya Checkout (sandbox) return page: /payments/maya?order=<order_id>&result=success|failure|cancel|error
 // Confirms the payment with Maya (never trusts `result` alone), records it, then shows the success page.
-// A failed / cancelled payment (or a checkout that couldn't open) undoes the order: stock goes back and
-// the items return to the cart.
+// If Checkout couldn't open, the order is undone right away. After a failed / cancelled payment the order is
+// kept (and can be paid again) until its Maya checkout expires; then it's undone: stock goes back and the
+// items return to the cart.
 
 import { Suspense } from "react";
 import Link from "next/link";
@@ -33,9 +34,9 @@ async function MayaReturn({ searchParams }: { searchParams: SearchParams }) {
   if (!user) redirect("/");
   if (!orderId) redirect("/studentOrders");
 
-  const check = await confirmMayaPayment(supabase, user.id, orderId, result);
+  const check = await confirmMayaPayment(supabase, user.id, orderId);
   if (check.status === "paid") redirect(`/success?order=${orderId}&payment=online`);
-  // Gone after a failed payment = already undone (ex: this page was refreshed).
+  // Gone after a failed payment = already undone (ex: Checkout never opened, or this page was refreshed later).
   const cancelled = check.status === "cancelled" || (check.status === "not_found" && result in HEADLINE);
   if (check.status === "not_found" && !cancelled) redirect("/studentOrders");
 
@@ -64,8 +65,8 @@ async function MayaReturn({ searchParams }: { searchParams: SearchParams }) {
       <div className="flex min-h-[314.5px] flex-col items-center justify-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 pb-[36px] pt-[27px] text-center font-heading text-[15.5px] text-[#199E72] shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:text-[21px]">
         <MdOutlinePayments aria-hidden="true" size={75} />
         <h1 className="mt-[24px]">{HEADLINE[result] ?? "Payment Not Completed."}</h1>
-        <p>Your order was placed but isn&apos;t paid yet.</p>
-        <p>Try paying again, or pay face-to-face upon pick up.</p>
+        <p>Your order isn&apos;t paid yet. You can try paying again.</p>
+        <p>If it&apos;s still unpaid an hour after you opened Maya, it&apos;s cancelled and the items go back to your cart.</p>
         {check.message && <p className="mt-3 font-body text-[12px] text-[#B3261E]">{check.message}</p>}
         <p className="mt-4 font-body text-[12px] text-[#69856C]">Order Reference ID# {orderReference(orderId)}</p>
       </div>

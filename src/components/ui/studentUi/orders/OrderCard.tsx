@@ -40,33 +40,34 @@ export default function OrderCard({ order, showStatus }: { order: StudentOrder; 
   const [first, ...rest] = order.lines;
   const note = pickupNote(order);
   return (
-    <li className="flex min-h-[115px] gap-5 rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] py-[10px] pl-5 pr-5 shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] sm:gap-[30px] sm:pl-[25px] sm:pr-[27.5px]">
-      <div className="h-[66px] w-[78px] shrink-0 overflow-hidden rounded-[5px] bg-[#B9D9A8] sm:h-[95px] sm:w-[114px]">
+    <li className="relative flex min-h-[115px] items-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] py-4 pl-4 pr-6 shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:pl-[30.5px] lg:pr-[53.5px]">
+      {/* Matches the cart row (Figma: Order Shopping Cart → Order Card), minus the checkbox. */}
+      <div className="h-[72px] w-[84px] shrink-0 overflow-hidden rounded-[5px] bg-[#B9D9A8] lg:h-[95.5px] lg:w-[114px]">
         {first?.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element -- signed storage URLs
           <img src={first.imageUrl} alt="" className="size-full object-cover" />
         )}
       </div>
 
-      <div className="min-w-0 flex-1 font-body">
+      <div className="ml-6 min-w-0 flex-1 self-start pt-[6.5px] font-body lg:ml-[30px]">
         <div className="flex flex-wrap items-center gap-x-[13px] gap-y-1">
-          <p className="font-heading text-[13px] leading-[21px] text-[#2F4531] lg:text-[16px]">{first?.productName ?? "Order"}</p>
+          <p className="font-heading text-[13px] text-[#2F4531] lg:text-[16px]">{first?.productName ?? "Order"}</p>
           {showStatus && (
             <span className="min-w-[78px] rounded-[2.5px] border border-[#A7DCC0] bg-[#E3F6EC] px-2 py-[1px] text-center text-[12px] font-bold text-[#065F46]">
               {STATUS_LABEL[order.status]}
             </span>
           )}
         </div>
-        <p className="mt-[1px] text-[12px] text-[#2F4531] lg:text-[12px]">{order.organization?.name ?? ""}</p>
-        {first?.variant && <p className="mt-[4px] text-[12px] text-[#69856C] lg:text-[12px]">Variant: {first.variant}</p>}
+        <p className="mt-[3.5px] text-[12px] text-[#2F4531]">{order.organization?.name ?? ""}</p>
+        {first?.variant && <p className="mt-[3.5px] text-[12px] text-[#87A289]">Variant: {first.variant}</p>}
         {rest.length > 0 && (
-          <p className="mt-[4px] text-[12px] text-[#69856C] lg:text-[12px]">+ {rest.length} more item{rest.length === 1 ? "" : "s"}</p>
+          <p className="mt-[3.5px] text-[12px] text-[#87A289]">+ {rest.length} more item{rest.length === 1 ? "" : "s"}</p>
         )}
-        <p className="mt-[4px] text-[12px] text-[#69856C] lg:text-[12px]">Order Reference ID# {order.reference}</p>
-        {note && <p className="mt-[4px] text-[12px] text-[#87A289] lg:text-[12px]">{note}</p>}
+        <p className="mt-[3.5px] text-[12px] text-[#87A289]">Order Reference ID# {order.reference}</p>
+        {note && <p className="mt-[3.5px] text-[12px] text-[#87A289]">{note}</p>}
       </div>
 
-      <div className="flex shrink-0 flex-col items-end pt-3 text-right font-body">
+      <div className="ml-4 flex shrink-0 flex-col items-end text-right font-body">
         <p className="text-[12px] text-[#2F4531] lg:text-[14px]">{claimedLabel(order)}</p>
         <p className="mt-[6.5px] font-heading text-[12px] text-[#199E72] lg:text-[15px]">{totalLabel(order)}</p>
         {order.status === "Claimed" && (order.rating ? (

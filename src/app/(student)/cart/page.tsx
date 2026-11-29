@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import CartClient from "@/src/components/ui/studentUi/orders/CartClient";
 import { PanelSkeleton } from "@/src/components/ui/studentUi/orders/PageShell";
 import { createClient } from "@/src/lib/supabase/server";
+import { reconcileRecentMayaPayments } from "@/src/services/onlinePaymentService";
 import { getStudentCarts } from "@/src/services/studentOrderService";
 
 export const metadata = {
@@ -23,6 +24,8 @@ async function Cart({ searchParams }: { searchParams: SearchParams }) {
   if (!user) redirect("/");
 
   const orgId = org && UUID.test(org) ? org : undefined;
+  // Expired, unpaid online orders return their items to the cart; settle those first so they show up here.
+  await reconcileRecentMayaPayments(supabase, user.id);
   const carts = await getStudentCarts(supabase, user.id, orgId);
   const single = orgId ? carts[0] : undefined;
 

@@ -4,36 +4,17 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import OrderCard, { STATUS_LABEL } from "@/src/components/ui/studentUi/orders/OrderCard";
-import OrgTabs from "@/src/components/ui/studentUi/orders/OrgTabs";
+import OrdersClient from "@/src/components/ui/studentUi/orders/OrdersClient";
 import { PanelSkeleton } from "@/src/components/ui/studentUi/orders/PageShell";
 import { createClient } from "@/src/lib/supabase/server";
 import { reconcileRecentMayaPayments } from "@/src/services/onlinePaymentService";
 import { getStudentOrders } from "@/src/services/studentOrderService";
-import type { OrderStatus } from "@/src/types/enums";
-import type { OrgSummary } from "@/src/types/StudentOrders";
 
 export const metadata = {
   title: "Orders | The Quiver",
 };
 
 type SearchParams = Promise<{ org?: string; status?: string }>;
-
-const FILTERS: { key: string; label: string; status: OrderStatus | null }[] = [
-  { key: "all", label: "All Purchases", status: null },
-  { key: "processing", label: STATUS_LABEL.Processing, status: "Processing" },
-  { key: "r4p", label: STATUS_LABEL.R4P, status: "R4P" },
-  { key: "claimed", label: STATUS_LABEL.Claimed, status: "Claimed" },
-  { key: "unclaimed", label: STATUS_LABEL.Unclaimed, status: "Unclaimed" },
-];
-
-function ordersHref(org: string | null, status: string) {
-  const params = new URLSearchParams();
-  if (org) params.set("org", org);
-  if (status !== "all") params.set("status", status);
-  const query = params.toString();
-  return query ? `/studentOrders?${query}` : "/studentOrders";
-}
 
 async function Orders({ searchParams }: { searchParams: SearchParams }) {
   await connection();
@@ -49,15 +30,6 @@ async function Orders({ searchParams }: { searchParams: SearchParams }) {
   ]);
   const orders = await getStudentOrders(supabase, user.id);
 
-  // Org tabs in order of most recent purchase.
-  const orgs = new Map<string, OrgSummary>();
-  for (const order of orders) if (order.organization && !orgs.has(order.organization.id)) orgs.set(order.organization.id, order.organization);
-  const activeOrg = (org && orgs.has(org) ? org : orgs.keys().next().value) ?? null;
-  const filter = FILTERS.find((entry) => entry.key === status) ?? FILTERS[0];
-
-  const shown = orders.filter((order) =>
-    order.organization?.id === activeOrg && (!filter.status || order.status === filter.status));
-
   if (orders.length === 0) {
     return (
       <div className="bg-white p-10 text-center font-body text-[#2F4531] shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)]">
@@ -67,39 +39,8 @@ async function Orders({ searchParams }: { searchParams: SearchParams }) {
     );
   }
 
-  return (
-    <div className="font-body">
-      <OrgTabs
-        label="Organizations"
-        activeId={activeOrg}
-        tabs={[...orgs.values()].map((organization) => ({ organization, href: ordersHref(organization.id, filter.key) }))}
-      />
-      <section className="relative z-10 bg-white px-4 pb-12 pt-10 shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] sm:pt-[25px] lg:px-[22px]">
-        <nav aria-label="Order status" className="flex flex-wrap gap-x-[13px] gap-y-2 font-heading text-[12px] lg:text-[13px]">
-          {FILTERS.map((entry) => (
-            <Link
-              key={entry.key}
-              href={ordersHref(activeOrg, entry.key)}
-              aria-current={entry.key === filter.key ? "page" : undefined}
-              scroll={false}
-              className={`rounded-[9px] px-[9px] py-[3.5px] leading-[17.5px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] ${
-                entry.key === filter.key ? "bg-[#2F4531] text-[#F5FEF2]" : "text-[#2F4531] hover:bg-[#E3F6EC]"
-              }`}
-            >
-              {entry.label}
-            </Link>
-          ))}
-        </nav>
-        {shown.length === 0 ? (
-          <p className="py-16 text-center font-body text-[12px] text-[#87A289]">No {filter.status ? `${filter.label.toLowerCase()} ` : ""}orders here.</p>
-        ) : (
-          <ul className={`mx-auto mt-[27px] max-w-[986px] ${filter.status ? "space-y-[14px]" : "space-y-[26px]"}`}>
-            {shown.map((order) => <OrderCard key={order.id} order={order} showStatus={!filter.status} />)}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
+  // Tabs and filters switch in the browser from here on; ?org= / ?status= only pick the first view.
+  return <OrdersClient orders={orders} initialOrg={org ?? null} initialStatus={status ?? "all"} />;
 }
 
 // Figma: Student - Orders (All Purchases and Claimed views)

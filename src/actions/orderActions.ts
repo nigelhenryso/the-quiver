@@ -57,7 +57,8 @@ export async function placeOrder(
     const checkout = await startMayaCheckout(supabase, user.id, orderId, await siteOrigin());
     if (checkout.ok) return { ok: true, orderId, redirectTo: checkout.redirectUrl };
     // Maya couldn't start: undo the order so the stock isn't held and the items go back to the cart.
-    await cancelFailedOnlineOrder(supabase, orderId);
+    // Safe without waiting for expiry: no Maya checkout exists for this order, so nothing can be paid.
+    await cancelFailedOnlineOrder(supabase, orderId, null);
     revalidatePath("/cart");
     return { ok: true, orderId, redirectTo: `/payments/maya?order=${orderId}&result=error` };
   }
