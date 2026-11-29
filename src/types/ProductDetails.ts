@@ -34,6 +34,10 @@ export type ProductDetails = {
   isPreOrder: boolean;
   productLine: string | null;
   sizeChartUrl: string | null;
+  /** Category name, ex: "Shirts". */
+  category: string | null;
+  /** Shirt-category products show a size chart. */
+  isShirt: boolean;
   /** Pre-order window; set for pre-order products. `open` = today (Manila) is within it. */
   preOrder: { startDate: string | null; endDate: string | null; open: boolean } | null;
   organization: { id: string; name: string; acronym: string | null };

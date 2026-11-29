@@ -57,7 +57,7 @@ export async function updateCartItemQuantity(cartItemId: string, quantity: numbe
     console.error("Could not update cart item", error);
     return { ok: false, message: "Couldn't update the quantity. Try again." };
   }
-  revalidatePath("/cart");
+  // No revalidatePath: the cart page already shows the new quantity, and re-rendering it on every +/- caused the lag.
   return { ok: true };
 }
 

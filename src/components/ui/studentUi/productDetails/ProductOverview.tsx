@@ -21,7 +21,7 @@ export default function ProductOverview({ product, initialCartCount }: { product
     // Pre-select groups that only have one option.
     Object.fromEntries(optionGroups.filter((group) => group.options.length === 1).map((group) => [group.key, group.options[0].id])),
   );
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(0);
   const [cartCount, setCartCount] = useState(initialCartCount);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -57,7 +57,7 @@ export default function ProductOverview({ product, initialCartCount }: { product
 
   function choose(groupKey: string, optionId: string) {
     setMessage(null);
-    setQuantity(1);
+    setQuantity(0);
     setSelection((current) => {
       if (current[groupKey] === optionId) {
         // Un-picking the variant hides the sizes, so drop the size too.
@@ -92,7 +92,9 @@ export default function ProductOverview({ product, initialCartCount }: { product
   }
 
   const outOfStock = combinations.every((combination) => !inStock(combination));
-  const buttonDisabled = pending || !selected || !inStock(selected);
+  // Quantity unlocks only once every option (variant, then size for shirts) is chosen.
+  const quantityEnabled = !!selected && inStock(selected);
+  const buttonDisabled = pending || !quantityEnabled || quantity < 1;
   const hint = outOfStock
     ? "Sold out"
     : !allChosen
@@ -168,13 +170,16 @@ export default function ProductOverview({ product, initialCartCount }: { product
             <div
               role="group"
               aria-labelledby="quantity-label"
-              className="flex h-[41px] w-[111.5px] items-center justify-between rounded-[24px] border border-[#00B775] bg-[#FDFCFC] px-[13px] font-heading text-[15px] text-[#199E72]"
+              aria-disabled={!quantityEnabled}
+              className={`flex h-[41px] w-[111.5px] items-center justify-between rounded-[24px] border border-[#00B775] bg-[#FDFCFC] px-[13px] font-heading text-[15px] text-[#199E72] transition ${
+                quantityEnabled ? "" : "cursor-not-allowed opacity-50"
+              }`}
             >
               <button
                 type="button"
                 aria-label="Decrease quantity"
-                onClick={() => setQuantity((value) => Math.max(1, value - 1))}
-                disabled={quantity <= 1}
+                onClick={() => setQuantity((value) => Math.max(0, value - 1))}
+                disabled={!quantityEnabled || quantity <= 0}
                 className="grid size-8 place-items-center rounded-full disabled:opacity-30"
               >
                 -
@@ -184,7 +189,7 @@ export default function ProductOverview({ product, initialCartCount }: { product
                 type="button"
                 aria-label="Increase quantity"
                 onClick={() => setQuantity((value) => Math.min(maxQuantity, value + 1))}
-                disabled={!selected || quantity >= maxQuantity}
+                disabled={!quantityEnabled || quantity >= maxQuantity}
                 className="grid size-8 place-items-center rounded-full disabled:opacity-30"
               >
                 +

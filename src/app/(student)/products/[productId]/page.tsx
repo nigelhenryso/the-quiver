@@ -30,7 +30,7 @@ async function Product({ params }: { params: Params }) {
 
   return (
     <>
-      <title>{`${product.name} | The Quiver`}</title>
+      <title>{`${product.name}`}</title>
       <ProductOverview product={product} initialCartCount={cartCount} />
 
       <div className="font-body text-[#2F4531] lg:w-[737.5px]">
@@ -43,17 +43,19 @@ async function Product({ params }: { params: Params }) {
           </div>
         </section>
 
-        <section aria-labelledby="size-chart-heading" className="mt-[32px]">
-          <h2 id="size-chart-heading" className="pl-[3.5px] font-heading text-[19px] leading-[26.5px] lg:text-[24px]">Size Chart</h2>
-          <div className="mt-[12.5px] grid min-h-[156px] place-items-center overflow-hidden rounded-[5px] bg-[#B9D9A8] lg:min-h-[243px] lg:w-[727px]">
-            {product.sizeChartUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-              <img src={product.sizeChartUrl} alt={`${product.name} size chart`} className="max-h-[360px] w-full object-contain" />
-            ) : (
-              <p className="text-[12px] text-[#69856C]">No size chart provided.</p>
-            )}
-          </div>
-        </section>
+        {product.isShirt && (
+          <section aria-labelledby="size-chart-heading" className="mt-[32px]">
+            <h2 id="size-chart-heading" className="pl-[3.5px] font-heading text-[19px] leading-[26.5px] lg:text-[24px]">Size Chart</h2>
+            <div className="mt-[12.5px] grid min-h-[156px] place-items-center overflow-hidden rounded-[5px] bg-[#B9D9A8] lg:min-h-[243px] lg:w-[727px]">
+              {product.sizeChartUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                <img src={product.sizeChartUrl} alt={`${product.name} size chart`} className="max-h-[360px] w-full object-contain" />
+              ) : (
+                <p className="text-[12px] text-[#69856C]">No size chart provided.</p>
+              )}
+            </div>
+          </section>
+        )}
 
         <div className="mt-[32px] pb-[108px] lg:pb-[205px]">
           <ProductReviews reviews={product.reviews} />

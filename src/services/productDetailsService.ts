@@ -142,6 +142,8 @@ export async function getProductDetails(supabase: SupabaseClient, productId: str
     isPreOrder,
     productLine: dates?.product_line?.trim() || null,
     sizeChartUrl: resolve(dates?.size_chart_url ?? null),
+    category: row.category,
+    isShirt: /shirt/i.test(row.category ?? ""),
     preOrder: isPreOrder
       ? {
         startDate: dates?.preorder_start_date ?? null,
