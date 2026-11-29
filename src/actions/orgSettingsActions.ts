@@ -104,7 +104,7 @@ export async function replaceOrgMembers(rows: MemberRowInput[]): Promise<Setting
   if (!orgId) return { ok: false, message: "Please log in with an organization account." };
 
   const { data, error } = await supabase.rpc("replace_organization_members", {
-    p_members: parsed.data.map((row) => ({ email: row.email, id_number: row.idNumber, full_name: row.fullName, college: row.college })),
+    p_members: parsed.data.map((row) => ({ email: row.email, id_number: row.idNumber, full_name: row.fullName })),
   }).single<{ saved: number; linked: number; removed: number }>();
   if (error || !data) {
     console.error("Could not save member list", error);

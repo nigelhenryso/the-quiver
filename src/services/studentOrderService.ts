@@ -250,12 +250,72 @@ type OrderRow = {
   Rating: { rating: number }[] | { rating: number } | null;
 };
 
+// Product details for each line come from get_student_order_lines (see withOrderedProducts), not from this embed:
+// Product RLS hides members-only / unpublished products, but a student can always see what they ordered.
 const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, discount, maya_checkout_id,
-  OrderInventory (order_inventory_id, quantity, total_cost,
-    Inventory (ProductVariant (name, size, price_override, image_url,
-      Product (${PRODUCT_FIELDS}, Organization (${ORG_FIELDS}))))),
+  OrderInventory (order_inventory_id, quantity, total_cost),
   Payment (payment_id, amount, made_at, reference, receipt_number, PaymentMode (name)),
   Rating (rating)`;
+
+/** An order as ORDER_SELECT returns it: lines without product details yet. */
+type BareOrderRow = Omit<OrderRow, "OrderInventory"> & {
+  OrderInventory: { order_inventory_id: string; quantity: number; total_cost: number | string }[];
+};
+
+type OrderedProductRow = {
+  order_inventory_id: string;
+  product_id: string | null;
+  product_name: string | null;
+  is_active: boolean | null;
+  variant_name: string | null;
+  size: ProductSize | null;
+  price_override: number | string | null;
+  variant_image: string | null;
+  cover_image: string | null;
+  organization_id: string | null;
+};
+
+/**
+ * Fills in each order line's product, variant and organization for the student's own orders, regardless of
+ * org membership or whether the product is still published.
+ */
+async function withOrderedProducts(supabase: SupabaseClient, rows: BareOrderRow[]): Promise<OrderRow[]> {
+  if (rows.length === 0) return [];
+  const { data, error } = await supabase.rpc("get_student_order_lines", { p_order_ids: rows.map((row) => row.order_id) });
+  if (error) throw new Error(`Failed to load ordered products: ${error.message}`, { cause: error });
+  const lines = (data ?? []) as OrderedProductRow[];
+
+  const orgIds = [...new Set(lines.flatMap((line) => line.organization_id ? [line.organization_id] : []))];
+  const { data: orgs } = orgIds.length
+    ? await supabase.from(ORGANIZATION_TABLE).select(ORG_FIELDS).in("organization_id", orgIds).overrideTypes<OrgRow[], { merge: false }>()
+    : { data: [] as OrgRow[] };
+  const orgById = new Map((orgs ?? []).map((org) => [org.organization_id, org]));
+  const lineById = new Map(lines.map((line) => [line.order_inventory_id, line]));
+
+  return rows.map((row) => ({
+    ...row,
+    OrderInventory: row.OrderInventory.map((item) => {
+      const line = lineById.get(item.order_inventory_id);
+      const variant: VariantRow | null = line?.product_id
+        ? {
+          name: line.variant_name ?? "",
+          size: line.size,
+          price_override: line.price_override,
+          image_url: line.variant_image,
+          Product: {
+            product_id: line.product_id,
+            name: line.product_name ?? "Unavailable product",
+            price: 0,
+            is_active: line.is_active ?? false,
+            ProductImage: line.cover_image ? [{ image_url: line.cover_image, position: 0 }] : [],
+            Organization: line.organization_id ? orgById.get(line.organization_id) ?? null : null,
+          },
+        }
+        : null;
+      return { ...item, Inventory: variant ? { ProductVariant: variant } : null };
+    }),
+  }));
+}
 
 function orderImageRefs(rows: OrderRow[]) {
   return rows.flatMap((order) => order.OrderInventory.flatMap((line) => {
@@ -316,10 +376,11 @@ export async function getStudentOrders(supabase: SupabaseClient, studentId: stri
   const { data, error } = await supabase.from(ORDER_TABLE).select(ORDER_SELECT)
     .eq("student_id", studentId)
     .order("placed_at", { ascending: false })
-    .overrideTypes<OrderRow[], { merge: false }>();
+    .overrideTypes<BareOrderRow[], { merge: false }>();
   if (error) throw new Error(`Failed to load orders: ${error.message}`, { cause: error });
-  const resolve = await resolveProductMedia(supabase, orderImageRefs(data));
-  return data.map((row) => toOrder(row, resolve));
+  const orders = await withOrderedProducts(supabase, data);
+  const resolve = await resolveProductMedia(supabase, orderImageRefs(orders));
+  return orders.map((row) => toOrder(row, resolve));
 }
 
 /** One of the student's orders, or null. */
@@ -327,11 +388,12 @@ export async function getStudentOrder(supabase: SupabaseClient, studentId: strin
   const { data, error } = await supabase.from(ORDER_TABLE).select(ORDER_SELECT)
     .eq("student_id", studentId)
     .eq("order_id", orderId)
-    .maybeSingle<OrderRow>();
+    .maybeSingle<BareOrderRow>();
   if (error || !data) {
     if (error) console.error("Could not load order", error);
     return null;
   }
-  const resolve = await resolveProductMedia(supabase, orderImageRefs([data]));
-  return toOrder(data, resolve);
+  const [order] = await withOrderedProducts(supabase, [data]);
+  const resolve = await resolveProductMedia(supabase, orderImageRefs([order]));
+  return toOrder(order, resolve);
 }
