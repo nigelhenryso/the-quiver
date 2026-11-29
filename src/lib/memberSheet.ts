@@ -1,5 +1,5 @@
 // Reads an org member list from a .csv or .xlsx file in the browser (no upload, no extra dependency).
-// Header row must contain IDNumber, FullName, DLSUEmail and College (any order, case/spacing ignored).
+// Header row must contain IDNumber, FullName and DLSUEmail (any order, case/spacing ignored); other columns are ignored.
 // Each row is checked with `memberRowSchema`, the same schema the server action uses.
 
 import { memberRowSchema, type MemberRow } from "@/src/lib/zodSchemas/orgSettingsSchema";
@@ -7,8 +7,8 @@ import { memberRowSchema, type MemberRow } from "@/src/lib/zodSchemas/orgSetting
 export type ParsedMember = MemberRow;
 export type MemberSheet = { members: ParsedMember[]; problems: string[] };
 
-export const REQUIRED_MEMBER_COLUMNS = ["IDNumber", "FullName", "DLSUEmail", "College"] as const;
-const KEY: Record<string, keyof ParsedMember> = { idnumber: "idNumber", fullname: "fullName", dlsuemail: "email", college: "college" };
+export const REQUIRED_MEMBER_COLUMNS = ["IDNumber", "FullName", "DLSUEmail"] as const;
+const KEY: Record<string, keyof ParsedMember> = { idnumber: "idNumber", fullname: "fullName", dlsuemail: "email" };
 const normalize = (header: string) => header.toLowerCase().replace(/[\s_\-.]/g, "");
 
 /** Turns rows of cells (first row = header) into validated members. */
@@ -28,7 +28,7 @@ export function readMemberRows(rows: string[][]): MemberSheet {
   body.forEach((row, i) => {
     const cell = (key: keyof ParsedMember) => (row[index[key]!] ?? "").trim();
     const line = i + 2; // spreadsheet row number
-    const parsed = memberRowSchema.safeParse({ email: cell("email"), idNumber: cell("idNumber"), fullName: cell("fullName"), college: cell("college") });
+    const parsed = memberRowSchema.safeParse({ email: cell("email"), idNumber: cell("idNumber"), fullName: cell("fullName") });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       const field = issue.path[0] as keyof ParsedMember;

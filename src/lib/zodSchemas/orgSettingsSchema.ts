@@ -1,10 +1,8 @@
 import { z } from 'zod';
-import { COLLEGES } from './authSchema';
 
 // Schemas for the org account settings forms (/orgProfile). Used by the forms for field errors and again by the
 // server actions, so the server never trusts the browser's validation.
 
-const isCollege = (value: string) => (COLLEGES as readonly string[]).includes(value);
 
 // ── Profile Settings ─────────────────────────────────────────────────────────────────────────────
 
@@ -113,11 +111,6 @@ export const memberRowSchema = z.object({
     .trim()
     .refine((value) => !value || /^\d{8,9}$/.test(value), 'has an invalid ID number.'),
   fullName: z.string().trim().max(150, 'has a name longer than 150 characters.'),
-  college: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .refine((value) => !value || isCollege(value), 'has an invalid college.'),
 });
 
 export const memberListSchema = z
