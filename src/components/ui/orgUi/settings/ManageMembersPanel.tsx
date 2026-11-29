@@ -1,28 +1,70 @@
 "use client";
 
-import { useRef, useState, type DragEvent } from "react";
-import { Check, Clock, CloudUpload, FileSpreadsheet, Upload, X } from "lucide-react";
-import { NotConnectedNote, PrimaryButton, SecondaryButton, SettingsCard, StatusPill, focusRing } from "./SettingsShell";
+import { useRef, useState, useTransition, type DragEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Clock, CloudUpload, FileSpreadsheet, Upload, UsersRound, X } from "lucide-react";
+import { replaceOrgMembers, type SettingsResult } from "@/src/actions/orgSettingsActions";
+import { REQUIRED_MEMBER_COLUMNS, parseMemberFile, type MemberSheet } from "@/src/lib/memberSheet";
+import { memberFileSchema, memberListSchema } from "@/src/lib/zodSchemas/orgSettingsSchema";
+import { FormMessage, PrimaryButton, SecondaryButton, SettingsCard, StatusPill, focusRing } from "./SettingsShell";
 
-const REQUIRED_COLUMNS = ["IDNumber", "FullName", "DLSUEmail", "College", "Role", "Status"];
-const MAX_BYTES = 10 * 1024 * 1024;
-const ACCEPTED = /\.(csv|xlsx)$/i;
+const SHOWN_PROBLEMS = 5;
 
-/** Figma: Organization Account Settings → Manage Members. Frontend only: nothing is uploaded yet. */
-export default function ManageMembersPanel({ lastUpdated }: { lastUpdated: string | null }) {
+/**
+ * Figma: Organization Account Settings → Manage Members.
+ * The file is read in the browser; Save replaces the org's member list. Students whose DLSU email is on the
+ * list (now or when they sign up later) become members of the org.
+ */
+export default function ManageMembersPanel({ lastUpdated, memberCount }: { lastUpdated: string | null; memberCount: number }) {
+  const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
+  const [sheet, setSheet] = useState<MemberSheet | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [triedSave, setTriedSave] = useState(false);
+  const [result, setResult] = useState<SettingsResult | null>(null);
+  const [validating, startValidating] = useTransition();
+  const [saving, startSaving] = useTransition();
   const input = useRef<HTMLInputElement>(null);
 
   function pick(next: File | undefined) {
     setError(null);
-    setTriedSave(false);
+    setResult(null);
+    setSheet(null);
     if (!next) return;
-    if (!ACCEPTED.test(next.name)) return setError("Choose a .csv or .xlsx file.");
-    if (next.size > MAX_BYTES) return setError("The file must be 10MB or smaller.");
+    const parsed = memberFileSchema.safeParse(next);
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Choose another file.");
     setFile(next);
+  }
+
+  function validate() {
+    if (!file) return;
+    setResult(null);
+    startValidating(async () => {
+      try {
+        const read = await parseMemberFile(file);
+        // Rows were already checked one by one; this checks the list as a whole (size, duplicates).
+        const list = memberListSchema.safeParse(read.members);
+        if (!list.success && read.members.length) read.problems.push(list.error.issues[0]?.message ?? "Check the member list.");
+        setSheet(read);
+      } catch (problem) {
+        console.error("Could not read member file", problem);
+        setSheet(null);
+        setError(problem instanceof Error ? problem.message : "Couldn't read that file.");
+      }
+    });
+  }
+
+  function save() {
+    if (!sheet?.members.length) return;
+    setResult(null);
+    startSaving(async () => {
+      const saved = await replaceOrgMembers(sheet.members);
+      setResult(saved);
+      if (saved.ok) {
+        clear(false);
+        router.refresh();
+      }
+    });
   }
 
   function onDrop(event: DragEvent) {
@@ -31,12 +73,15 @@ export default function ManageMembersPanel({ lastUpdated }: { lastUpdated: strin
     pick(event.dataTransfer.files?.[0]);
   }
 
-  function clear() {
+  function clear(resetResult = true) {
     setFile(null);
+    setSheet(null);
     setError(null);
-    setTriedSave(false);
+    if (resetResult) setResult(null);
     if (input.current) input.current.value = "";
   }
+
+  const ready = Boolean(sheet && sheet.members.length && !sheet.problems.length);
 
   return (
     <SettingsCard
@@ -49,15 +94,22 @@ export default function ManageMembersPanel({ lastUpdated }: { lastUpdated: strin
       }
       footer={
         <>
-          <NotConnectedNote show={triedSave} />
-          <SecondaryButton onClick={clear}>Discard Changes</SecondaryButton>
-          <PrimaryButton onClick={() => setTriedSave(true)}>
+          <FormMessage result={result} />
+          <SecondaryButton onClick={() => clear()} disabled={saving}>Discard Changes</SecondaryButton>
+          <PrimaryButton onClick={save} disabled={!ready || saving}>
             <Check aria-hidden="true" size={16} strokeWidth={2.25} />
-            Save Changes
+            {saving ? "Saving…" : "Save Changes"}
           </PrimaryButton>
         </>
       }
     >
+      <p className="flex items-center gap-2 font-body text-[13px] text-[#475569]">
+        <UsersRound aria-hidden="true" size={16} className="text-[#006A4E]" />
+        {memberCount
+          ? <>Your member list has <b>{memberCount}</b> student{memberCount === 1 ? "" : "s"}. Uploading a new file replaces it.</>
+          : "You haven't uploaded a member list yet."}
+      </p>
+
       <div
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
@@ -82,7 +134,7 @@ export default function ManageMembersPanel({ lastUpdated }: { lastUpdated: strin
           <p className="flex items-center gap-2 font-body text-[14px] font-semibold text-[#1F2937]">
             <FileSpreadsheet aria-hidden="true" size={16} className="text-[#006A4E]" />
             {file.name}
-            <button type="button" onClick={clear} aria-label="Remove file" className={`rounded p-0.5 text-[#6B7280] hover:text-[#1F2937] ${focusRing}`}>
+            <button type="button" onClick={() => clear()} aria-label="Remove file" className={`rounded p-0.5 text-[#6B7280] hover:text-[#1F2937] ${focusRing}`}>
               <X aria-hidden="true" size={14} />
             </button>
           </p>
@@ -102,7 +154,7 @@ export default function ManageMembersPanel({ lastUpdated }: { lastUpdated: strin
         <div className="mt-5 w-full max-w-[576px]">
           <p className="font-body text-[11px] font-bold uppercase leading-[16.5px] tracking-[0.55px] text-[#6B7280]">Required columns in header row:</p>
           <ul className="mt-2 flex flex-wrap justify-center gap-1.5">
-            {REQUIRED_COLUMNS.map((column) => (
+            {REQUIRED_MEMBER_COLUMNS.map((column) => (
               <li key={column} className="rounded-[8px] border border-[#E5E7EB] bg-white px-[11px] py-[5px] font-body text-[12px] leading-4 text-[#374151]">
                 {column}
               </li>
@@ -110,23 +162,35 @@ export default function ManageMembersPanel({ lastUpdated }: { lastUpdated: strin
           </ul>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <label
-            htmlFor="members-file"
-            className="cursor-pointer rounded-[12px] border border-[#D1D5DB] bg-white px-[17px] py-[9px] font-body text-[14px] font-semibold leading-5 text-[#374151] shadow-[0px_1px_1px_rgba(0,0,0,0.05)] transition hover:bg-[#F9FAFB]"
-          >
-            Choose Local File
-          </label>
-          <button
-            type="button"
-            disabled={!file}
-            onClick={() => setTriedSave(true)}
-            className={`flex items-center gap-2 rounded-[12px] bg-[#006A4E] px-4 py-2 font-body text-[14px] font-semibold leading-5 text-white shadow-[0px_1px_1px_rgba(0,0,0,0.05)] transition hover:bg-[#00583F] disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
-          >
-            <Upload aria-hidden="true" size={12} strokeWidth={2.75} />
-            Upload &amp; Validate CSV
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={!file || validating}
+          onClick={validate}
+          className={`mt-6 flex items-center gap-2 rounded-[12px] bg-[#006A4E] px-4 py-2 font-body text-[14px] font-semibold leading-5 text-white shadow-[0px_1px_1px_rgba(0,0,0,0.05)] transition hover:bg-[#00583F] disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
+        >
+          <Upload aria-hidden="true" size={12} strokeWidth={2.75} />
+          {validating ? "Checking…" : "Upload & Validate CSV"}
+        </button>
+
+        {sheet && (
+          <div role="status" className="mt-5 w-full max-w-[576px] rounded-[12px] border border-[#E5E7EB] bg-white p-4 text-left font-body text-[13px]">
+            <p className="font-semibold text-[#1F2937]">
+              {sheet.members.length} valid member{sheet.members.length === 1 ? "" : "s"} found
+              {sheet.problems.length ? `, ${sheet.problems.length} problem${sheet.problems.length === 1 ? "" : "s"}` : ""}.
+            </p>
+            {sheet.problems.length > 0 ? (
+              <>
+                <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12px] text-[#B91C1C]">
+                  {sheet.problems.slice(0, SHOWN_PROBLEMS).map((problem) => <li key={problem}>{problem}</li>)}
+                </ul>
+                {sheet.problems.length > SHOWN_PROBLEMS && <p className="mt-1 text-[12px] text-[#6B7280]">…and {sheet.problems.length - SHOWN_PROBLEMS} more.</p>}
+                <p className="mt-2 text-[12px] text-[#6B7280]">Fix these rows and upload the file again.</p>
+              </>
+            ) : (
+              <p className="mt-1 text-[12px] text-[#047857]">Looks good. Press Save Changes to replace your member list.</p>
+            )}
+          </div>
+        )}
       </div>
     </SettingsCard>
   );
