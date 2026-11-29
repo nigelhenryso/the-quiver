@@ -51,7 +51,7 @@ async function DashboardContent() {
         <QuickView
           stats={dashboard.stats}
           salesByPeriod={dashboard.salesByPeriod}
-          completionByMonth={dashboard.completionByMonth}
+          completionByPeriod={dashboard.completionByPeriod}
         />
       </div>
 
