@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MdCheckBox, MdCheckBoxOutlineBlank, MdOutlineEdit } from "react-icons/md";
 import { placeOrder } from "@/src/actions/orderActions";
+import { keepSessionWhileAway } from "@/src/components/auth/SessionHeartbeat";
 import { formatPeso } from "@/src/lib/utils";
 import type { CartLine, CheckoutData, PaymentChoice } from "@/src/types/StudentOrders";
 import DesignCheckbox from "./DesignCheckbox";
@@ -64,7 +65,10 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
         return;
       }
       // Online payment goes to Maya's hosted checkout page (another site).
-      if (/^https?:\/\//.test(result.redirectTo)) window.location.assign(result.redirectTo);
+      if (/^https?:\/\//.test(result.redirectTo)) {
+        keepSessionWhileAway();
+        window.location.assign(result.redirectTo);
+      }
       else router.replace(result.redirectTo);
     });
   }

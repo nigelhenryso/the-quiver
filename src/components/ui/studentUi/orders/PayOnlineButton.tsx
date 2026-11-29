@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { payOrderOnline } from "@/src/actions/orderActions";
+import { keepSessionWhileAway } from "@/src/components/auth/SessionHeartbeat";
 
 /** Re-opens Maya Checkout for an unpaid order. */
 export default function PayOnlineButton({ orderId, className }: { orderId: string; className: string }) {
@@ -16,7 +17,10 @@ export default function PayOnlineButton({ orderId, className }: { orderId: strin
           setMessage(null);
           const result = await payOrderOnline(orderId);
           if (!result.ok) setMessage(result.message);
-          else window.location.assign(result.redirectTo);
+          else {
+            keepSessionWhileAway();
+            window.location.assign(result.redirectTo);
+          }
         })}
         className={`${className} disabled:cursor-not-allowed disabled:opacity-60`}
       >
