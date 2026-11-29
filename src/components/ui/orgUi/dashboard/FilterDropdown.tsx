@@ -80,7 +80,7 @@ export default function FilterDropdown<T extends string>({ value, options, onCha
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open && choices[active] ? `${listId}-${active}` : undefined}
         onClick={() => (open ? setOpen(false) : openMenu())}
-        className="font-body flex h-[22px] items-center gap-0.5 rounded-[7px] border border-[#BFE3C9] bg-[#E3F6EA] pl-2 pr-1.5 text-[11px] font-bold leading-none text-[#145B46] transition hover:bg-[#D6F0E0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#004D31]"
+        className="font-body flex h-[22px] items-center gap-0.5 rounded-[8px] border border-[rgba(16,185,129,0.2)] bg-[#E6F7EF] pl-2 pr-1.5 text-[11px] font-bold leading-none text-[#065F46] transition hover:bg-[#D9F2E5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#004D31]"
       >
         {value}
         <ChevronDown aria-hidden="true" size={11} strokeWidth={2.75} className={`transition-transform ${open ? "rotate-180" : ""}`} />
@@ -91,7 +91,7 @@ export default function FilterDropdown<T extends string>({ value, options, onCha
           id={listId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute right-0 top-[calc(100%+3px)] z-30 min-w-full overflow-hidden rounded-[7px] border border-[#BFE3C9] bg-[#F7FFF9] py-[1px] shadow-[0_2px_5px_rgba(0,0,0,0.18)]"
+          className="absolute right-0 top-[calc(100%+3px)] z-30 min-w-full overflow-hidden rounded-[8px] border border-[rgba(16,185,129,0.25)] bg-[#F5FEF2] py-[1px] shadow-[0_2px_5px_rgba(0,0,0,0.18)]"
         >
           {choices.map((option, index) => (
             <li
@@ -101,8 +101,8 @@ export default function FilterDropdown<T extends string>({ value, options, onCha
               aria-selected={false}
               onPointerEnter={() => setActive(index)}
               onClick={() => choose(option)}
-              className={`font-body cursor-pointer whitespace-nowrap px-3 py-[3px] text-center text-[11px] text-[#145B46] [&:not(:last-child)]:border-b [&:not(:last-child)]:border-[#DCEFE3] ${
-                index === active ? "bg-[#E3F6EA]" : ""
+              className={`font-body cursor-pointer whitespace-nowrap px-3 py-[3px] text-center text-[11px] text-[#065F46] [&:not(:last-child)]:border-b [&:not(:last-child)]:border-[#DCEFE3] ${
+                index === active ? "bg-[#E6F7EF]" : ""
               }`}
             >
               {option}
