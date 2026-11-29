@@ -32,16 +32,17 @@ export default function OrgTabs({ tabs, activeId, label }: { tabs: OrgTab[]; act
       {tabs.map(({ organization: org, href, onSelect }) => {
         const active = org.id === activeId;
         const name = org.acronym ?? org.name;
-        const className = `flex items-start rounded-[6px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] ${
+        // pb-[10px] matches the -mb-[10px] tuck, so the logo and name sit centered in the part you can see.
+        const className = `flex items-center rounded-t-[8px] pb-[10px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] ${
           active
-            ? "h-[56.5px] min-w-[114px] gap-3 bg-[#199E72] px-[5.5px] pt-[7px] pr-5 text-white lg:h-[71px] lg:min-w-[158px] lg:pt-[8.5px]"
-            : "h-[48px] w-[43px] justify-center bg-[#B9D9A8] pt-[5px] hover:bg-[#A7CC94] lg:h-[59.5px] lg:w-[60px]"
+            ? "h-[56.5px] min-w-[114px] gap-2.5 bg-[#199E72] pl-[8px] pr-[18px] text-white lg:h-[71px] lg:min-w-[158px] lg:gap-3 lg:pl-[10px] lg:pr-[24px]"
+            : "h-[48px] w-[43px] justify-center bg-[#B9D9A8] hover:bg-[#A7CC94] lg:h-[59.5px] lg:w-[60px]"
         }`;
         const content = (
           <>
             <OrgLogo org={org} active={active} />
             {active ? (
-              <span className="self-start pt-1 font-heading text-[24px] leading-none lg:text-[36px]">{name}</span>
+              <span className="font-heading text-[24px] leading-none lg:text-[36px]">{name}</span>
             ) : (
               <span className="sr-only">{name}</span>
             )}

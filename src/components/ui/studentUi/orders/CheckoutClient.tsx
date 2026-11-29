@@ -150,7 +150,7 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
         {/* Point person + acknowledgement */}
         <section aria-labelledby="pickup-heading" className={`mt-[47.5px] ${panelClass} px-6 pb-[12.5px] pt-[12.5px] text-center font-heading text-[14.5px] leading-[21.5px] lg:text-[18px]`}>
           <h2 id="pickup-heading">Please contact the point person below a day before you pick up your order:</h2>
-          <div className="mt-[21.5px] space-y-[21.5px]">
+          <div className="mt-[21.5px] space-y-[21.5px] font-body">
             {data.pickupContacts.length === 0 && <p>{data.organization.name} will reach out with pickup details.</p>}
             {data.pickupContacts.map((contact) => (
               <address key={JSON.stringify(contact)} className="not-italic">

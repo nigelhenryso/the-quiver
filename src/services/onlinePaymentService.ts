@@ -72,6 +72,13 @@ export type PaymentCheck = { status: "paid" | "unpaid" | "cancelled" | "not_foun
 const FAILED_STATUSES = new Set(["PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED", "AUTH_FAILED", "VOIDED"]);
 
 /**
+ * Maya Checkout links expire after an hour. Until then the student could still pay on an open checkout page
+ * (even after a failed attempt or after visiting our cancel link), so an unpaid online order is only undone
+ * once its latest checkout is at least this old.
+ */
+export const CHECKOUT_EXPIRY = "60 minutes";
+
+/**
  * Flags an order as paid online (with its Maya checkout id, or "pending" before Checkout is created),
  * so it can be undone if the payment fails. Face-to-face orders are never flagged and can't be undone.
  */
@@ -85,13 +92,19 @@ export async function markOnlineOrder(supabase: SupabaseClient, orderId: string,
 }
 
 /**
- * Undoes an unpaid online order (payment failed, cancelled or expired): stock goes back, the items return to
- * the student's cart and the order is deleted. Paid, face-to-face and already-processed orders are left alone.
+ * Undoes an unpaid online order: stock goes back, the items return to the student's cart and the order is
+ * deleted. Paid, face-to-face and already-processed orders are left alone. `minCheckoutAge` (a Postgres
+ * interval) refuses while the latest Maya checkout could still be paid; pass null only when Checkout never opened.
  */
-export async function cancelFailedOnlineOrder(supabase: SupabaseClient, orderId: string): Promise<boolean> {
+export async function cancelFailedOnlineOrder(
+  supabase: SupabaseClient,
+  orderId: string,
+  minCheckoutAge: string | null = CHECKOUT_EXPIRY,
+): Promise<boolean> {
   const { data, error } = await supabase.rpc("cancel_unpaid_online_order", {
     p_token: process.env.PAYMENT_SERVER_TOKEN,
     p_order_id: orderId,
+    p_min_checkout_age: minCheckoutAge,
   });
   if (error) {
     console.error("Could not cancel failed online order", { orderId, error });
@@ -109,8 +122,9 @@ export async function recordMayaPaymentIfPaid(supabase: SupabaseClient, orderId:
     const payments = await getMayaPayments(orderId);
     const paid = payments.find((payment) => payment.status === "PAYMENT_SUCCESS");
     if (!paid) {
-      // Every attempt failed or expired (ex: checkout abandoned) → give the stock back.
-      if (payments.length > 0 && payments.every((payment) => FAILED_STATUSES.has(payment.status))) {
+      // Nothing in progress with Maya → give the stock back, but only once the checkout has expired
+      // (the RPC checks its age), so a payment can't land on an order that's already gone.
+      if (payments.every((payment) => FAILED_STATUSES.has(payment.status))) {
         if (await cancelFailedOnlineOrder(supabase, orderId)) return { status: "cancelled" };
       }
       return { status: "unpaid" };
@@ -138,19 +152,14 @@ export async function recordMayaPaymentIfPaid(supabase: SupabaseClient, orderId:
 }
 
 /**
- * Return-page check for one of the student's own orders. `result` is where Maya sent the student back
- * (success / failure / cancel); it's only trusted to undo an order, never to mark one paid.
+ * Return-page check for one of the student's own orders. Where Maya sent the student back (success / failure /
+ * cancel) is never trusted: only Maya's own payment status and the checkout's expiry decide.
  */
-export async function confirmMayaPayment(supabase: SupabaseClient, studentId: string, orderId: string, result: string): Promise<PaymentCheck> {
+export async function confirmMayaPayment(supabase: SupabaseClient, studentId: string, orderId: string): Promise<PaymentCheck> {
   const order = await loadOrder(supabase, studentId, orderId);
   if (!order) return { status: "not_found" };
   if (order.Payment.length > 0) return { status: "paid" };
-  const check = await recordMayaPaymentIfPaid(supabase, orderId);
-  // Maya sent the student back from a failed or cancelled payment and has no successful one → undo the order.
-  if (check.status === "unpaid" && (result === "failure" || result === "cancel")) {
-    if (await cancelFailedOnlineOrder(supabase, orderId)) return { status: "cancelled" };
-  }
-  return check;
+  return recordMayaPaymentIfPaid(supabase, orderId);
 }
 
 const RECONCILE_WINDOW_HOURS = 48;
@@ -167,6 +176,7 @@ export async function reconcileRecentMayaPayments(supabase: SupabaseClient, stud
     .select(`order_id, ${PAYMENT_TABLE} (payment_id)`)
     .eq("student_id", studentId)
     .eq("status", "Processing")
+    .not("maya_checkout_id", "is", null) // online orders only; face-to-face orders never involve Maya
     .gte("placed_at", since)
     .order("placed_at", { ascending: false })
     .limit(20)
