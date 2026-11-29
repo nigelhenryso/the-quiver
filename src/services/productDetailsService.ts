@@ -3,6 +3,7 @@ import { isPreOrderOpen } from "@/src/lib/preOrders";
 import { ORDER_CART_ITEM_TABLE, ORDER_CART_TABLE, PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import type { ProductSize } from "@/src/types/enums";
 import type { ProductDetails, ProductMedia, ProductOptionGroup } from "@/src/types/ProductDetails";
+import { ONE_SIZE_OPTION_ID } from "@/src/types/ProductDetails";
 import { DEFAULT_VARIANT_NAME } from "@/src/types/ProductVariant";
 import { resolveProductMedia } from "./productMedia";
 
@@ -57,7 +58,7 @@ function optionSort(a: { name: string }, b: { name: string }) {
 }
 
 const nameOptionId = (name: string) => `name:${name.trim().toLowerCase()}`;
-const sizeOptionId = (size: string) => `size:${size}`;
+const sizeOptionId = (size: ProductSize | null) => size ? `size:${size}` : ONE_SIZE_OPTION_ID;
 
 /**
  * Each variant is (name, size); the picker shows a Variant group, then a Size group, each only when it has choices.
@@ -67,9 +68,11 @@ function groupOptions(variants: ProductDetailsRow["variants"]): ProductOptionGro
   const sizes = new Map<string, string>();
   const names = new Map<string, string>();
   for (const variant of variants) {
-    if (variant.size) sizes.set(sizeOptionId(variant.size), variant.size);
-    if (variant.name.trim() !== DEFAULT_VARIANT_NAME) names.set(nameOptionId(variant.name), formatVariantName(variant.name));
+    sizes.set(sizeOptionId(variant.size), variant.size ?? "One size");
+    names.set(nameOptionId(variant.name), formatVariantName(variant.name));
   }
+  if (sizes.size === 1) sizes.delete(ONE_SIZE_OPTION_ID);
+  if (names.size === 1) names.delete(nameOptionId(DEFAULT_VARIANT_NAME));
   const toGroup = (key: string, name: string, options: Map<string, string>): ProductOptionGroup[] => options.size
     ? [{ key, name, options: [...options].map(([id, label]) => ({ id, name: label })).sort(optionSort) }]
     : [];
@@ -78,8 +81,8 @@ function groupOptions(variants: ProductDetailsRow["variants"]): ProductOptionGro
 
 function optionIds(variant: ProductDetailsRow["variants"][number]) {
   return [
-    ...(variant.size ? [sizeOptionId(variant.size)] : []),
-    ...(variant.name.trim() !== DEFAULT_VARIANT_NAME ? [nameOptionId(variant.name)] : []),
+    sizeOptionId(variant.size),
+    nameOptionId(variant.name),
   ];
 }
 
