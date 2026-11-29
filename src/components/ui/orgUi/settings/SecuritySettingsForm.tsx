@@ -1,15 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, Circle, Clock, Eye, EyeOff, LockKeyhole } from "lucide-react";
-import { NotConnectedNote, PrimaryButton, SecondaryButton, SettingsCard, StatusPill, focusRing } from "./SettingsShell";
-
-const RULES = [
-  { label: "8+ characters", test: (value: string) => value.length >= 8 },
-  { label: "Uppercase letter (A-Z)", test: (value: string) => /[A-Z]/.test(value) },
-  { label: "Number (0-9)", test: (value: string) => /\d/.test(value) },
-  { label: "Special character (!@#$%)", test: (value: string) => /[^A-Za-z0-9]/.test(value) },
-];
+import { changeOrgPassword, type SettingsResult } from "@/src/actions/orgSettingsActions";
+import { toFieldErrors } from "@/src/lib/zodSchemas/authSchema";
+import { PASSWORD_RULES, changePasswordSchema, type ChangePasswordInput } from "@/src/lib/zodSchemas/orgSettingsSchema";
+import { FormMessage, PrimaryButton, SecondaryButton, SettingsCard, StatusPill, focusRing } from "./SettingsShell";
 
 const STRENGTH = [
   { label: "Enter a password", color: "bg-[#E5E7EB]" },
@@ -19,8 +16,10 @@ const STRENGTH = [
   { label: "Strong", color: "bg-[#006A4E]" },
 ];
 
-function PasswordInput({ id, label, value, onChange, placeholder, autoComplete }: {
-  id: string; label: string; value: string; onChange: (value: string) => void; placeholder?: string; autoComplete: string;
+type PasswordField = keyof ChangePasswordInput;
+
+function PasswordInput({ id, label, value, onChange, placeholder, autoComplete, error }: {
+  id: string; label: string; value: string; onChange: (value: string) => void; placeholder?: string; autoComplete: string; error?: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -31,10 +30,13 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete }
           id={id}
           type={visible ? "text" : "password"}
           value={value}
+          maxLength={72}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
           autoComplete={autoComplete}
-          className={`w-full rounded-[12px] border border-[#D1D5DB] bg-white py-[11px] pl-[15px] pr-[41px] font-body text-[14px] leading-5 text-[#111827] shadow-[0px_1px_2px_rgba(0,0,0,0.05)] placeholder:text-[#6B7280] ${focusRing}`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className={`w-full rounded-[12px] border ${error ? "border-[#FCA5A5]" : "border-[#D1D5DB]"} bg-white py-[11px] pl-[15px] pr-[41px] font-body text-[14px] leading-5 text-[#111827] shadow-[0px_1px_2px_rgba(0,0,0,0.05)] placeholder:text-[#6B7280] ${focusRing}`}
         />
         <button
           type="button"
@@ -46,40 +48,83 @@ function PasswordInput({ id, label, value, onChange, placeholder, autoComplete }
           {visible ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
         </button>
       </div>
+      {error && <p id={`${id}-error`} role="alert" className="font-body text-[12px] text-[#DC2626]">{error}</p>}
     </div>
   );
 }
 
-/** Figma: Organization Account Settings → Security Settings. Frontend only: the password isn't changed yet. */
-export default function SecuritySettingsForm() {
+/**
+ * Figma: Organization Account Settings → Security Settings.
+ * The password goes to Supabase Auth, which stores only a bcrypt hash of it.
+ */
+export default function SecuritySettingsForm({ passwordUpdated }: { passwordUpdated: string | null }) {
+  const router = useRouter();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [triedSave, setTriedSave] = useState(false);
+  const [result, setResult] = useState<SettingsResult | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<PasswordField, string>>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, startSaving] = useTransition();
 
-  const passed = RULES.filter((rule) => rule.test(next)).length;
+  const passed = PASSWORD_RULES.filter((rule) => rule.test(next)).length;
   const strength = next ? STRENGTH[Math.max(1, passed)] : STRENGTH[0];
-  const mismatch = confirm.length > 0 && confirm !== next;
+
+  /** Checks the form with `changePasswordSchema` and shows any field errors. */
+  const validate = (input: ChangePasswordInput) => {
+    const parsed = changePasswordSchema.safeParse(input);
+    setErrors(parsed.success ? {} : toFieldErrors<PasswordField>(parsed.error.issues));
+    return parsed;
+  };
+
+  /** Updates one field; re-validates live after the first submit, otherwise clears that field's error. */
+  const edit = (field: PasswordField, setter: (value: string) => void) => (value: string) => {
+    setResult(null);
+    setter(value);
+    const input = { currentPassword: current, newPassword: next, confirmPassword: confirm, [field]: value };
+    if (submitted) validate(input);
+    else setErrors((existing) => ({ ...existing, [field]: undefined }));
+  };
 
   function discard() {
     setCurrent("");
     setNext("");
     setConfirm("");
-    setTriedSave(false);
+    setErrors({});
+    setSubmitted(false);
+    setResult(null);
+  }
+
+  function submit() {
+    setSubmitted(true);
+    const input = { currentPassword: current, newPassword: next, confirmPassword: confirm };
+    if (!validate(input).success) return;
+    startSaving(async () => {
+      // The server action re-checks the same schema before calling Supabase Auth.
+      const changed = await changeOrgPassword(input);
+      setResult(changed);
+      if (changed.ok) {
+        setCurrent("");
+        setNext("");
+        setConfirm("");
+        setSubmitted(false);
+        router.refresh();
+      }
+    });
   }
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); setTriedSave(true); }}>
+    <form noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <SettingsCard
         title="Security Settings"
         description="Manage your organization account credentials"
         footer={
           <>
-            <NotConnectedNote show={triedSave} />
-            <SecondaryButton onClick={discard}>Discard Changes</SecondaryButton>
-            <PrimaryButton type="submit" disabled={!current || passed < RULES.length || confirm !== next}>
+            <FormMessage result={result} />
+            <SecondaryButton onClick={discard} disabled={saving}>Discard Changes</SecondaryButton>
+            <PrimaryButton type="submit" disabled={saving}>
               <LockKeyhole aria-hidden="true" size={14} strokeWidth={2.5} />
-              Update Password
+              {saving ? "Updating…" : "Update Password"}
             </PrimaryButton>
           </>
         }
@@ -93,25 +138,25 @@ export default function SecuritySettingsForm() {
               </p>
             </div>
             <StatusPill icon={<Clock aria-hidden="true" size={11} strokeWidth={2.5} className="text-[#10B981]" />}>
-              Last updated: —
+              {passwordUpdated ? `Last updated ${passwordUpdated}` : "Not changed here yet"}
             </StatusPill>
           </div>
 
           <div className="flex flex-col gap-5">
-            <PasswordInput id="current-password" label="Current Password" value={current} onChange={setCurrent} autoComplete="current-password" />
+            <PasswordInput id="current-password" label="Current Password" value={current} onChange={edit("currentPassword", setCurrent)} autoComplete="current-password" error={errors.currentPassword} />
 
             <div className="flex flex-col gap-1.5">
-              <PasswordInput id="new-password" label="New Password" value={next} onChange={setNext} placeholder="Enter new password" autoComplete="new-password" />
+              <PasswordInput id="new-password" label="New Password" value={next} onChange={edit("newPassword", setNext)} placeholder="Enter new password" autoComplete="new-password" error={errors.newPassword} />
               <div className="flex flex-col gap-1.5 rounded-[12px] border border-[#E5E7EB] bg-[#F9FAFB] px-[15px] pb-[15px] pt-[23px]">
                 <div className="flex items-center justify-between font-body text-[12px] leading-4">
                   <span className="font-medium text-[#4B5563]">Password Strength</span>
                   <span aria-live="polite" className="font-bold text-[#374151]">{strength.label}</span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-[#E5E7EB]">
-                  <div className={`h-full rounded-full transition-all ${strength.color}`} style={{ width: `${(passed / RULES.length) * 100}%` }} />
+                  <div className={`h-full rounded-full transition-all ${strength.color}`} style={{ width: `${(passed / PASSWORD_RULES.length) * 100}%` }} />
                 </div>
                 <ul className="grid grid-cols-1 gap-2 pt-1.5 sm:grid-cols-2">
-                  {RULES.map((rule) => {
+                  {PASSWORD_RULES.map((rule) => {
                     const ok = rule.test(next);
                     return (
                       <li key={rule.label} className={`flex items-center gap-2 font-body text-[12px] leading-4 ${ok ? "text-[#065F46]" : "text-[#6B7280]"}`}>
@@ -128,8 +173,7 @@ export default function SecuritySettingsForm() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <PasswordInput id="confirm-password" label="Confirm New Password" value={confirm} onChange={setConfirm} placeholder="Re-enter new password" autoComplete="new-password" />
-              {mismatch && <p role="alert" className="font-body text-[12px] text-[#DC2626]">Passwords don&apos;t match.</p>}
+              <PasswordInput id="confirm-password" label="Confirm New Password" value={confirm} onChange={edit("confirmPassword", setConfirm)} placeholder="Re-enter new password" autoComplete="new-password" error={errors.confirmPassword} />
             </div>
           </div>
         </div>

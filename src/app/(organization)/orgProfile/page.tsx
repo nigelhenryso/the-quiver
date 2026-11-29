@@ -1,28 +1,34 @@
-// Figma: Organization Account Settings. Frontend only for now: the forms read the org's current details
-// but Save / Upload / Update Password don't write anything yet.
+// Figma: Organization Account Settings — Profile Settings, Manage Members and Security Settings for org accounts.
 
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import OrgSettings from "@/src/components/ui/orgUi/settings/OrgSettings";
+import { relativeTime } from "@/src/lib/orgSettings";
 import { createClient } from "@/src/lib/supabase/server";
 import { ORGANIZATION_TABLE } from "@/src/lib/supabase/tables";
 import { resolveProductMedia } from "@/src/services/productMedia";
 
 export const metadata = {
-  title: "Account Settings | The Quiver Seller Hub",
+  title: "Account Settings",
 };
 
 type SearchParams = Promise<{ tab?: string }>;
 
 type OrgRow = {
   name: string;
-  acronym: string | null;
   organization_email: string | null;
   contact_person: string | null;
   contact_person_email: string | null;
+  contact_number: string | null;
+  contact_person_link: string | null;
+  home_college: string | null;
+  bio: string | null;
+  members_updated_at: string | null;
   OrganizationImage: { image_url: string }[];
 };
+
+const dateFormat = new Intl.DateTimeFormat("en-PH", { month: "long", day: "numeric", year: "numeric", timeZone: "Asia/Manila" });
 
 async function Settings({ searchParams }: { searchParams: SearchParams }) {
   await connection();
@@ -31,27 +37,48 @@ async function Settings({ searchParams }: { searchParams: SearchParams }) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/");
 
-  const { data: org } = await supabase.from(ORGANIZATION_TABLE)
-    .select("name, acronym, organization_email, contact_person, contact_person_email, OrganizationImage (image_url)")
-    .eq("organization_id", user.id)
-    .maybeSingle<OrgRow>();
+  const [{ data: org }, { data: members, count }, { data: colleges }] = await Promise.all([
+    supabase.from(ORGANIZATION_TABLE)
+      .select(`name, organization_email, contact_person, contact_person_email, contact_number, contact_person_link,
+        home_college, bio, members_updated_at, OrganizationImage (image_url)`)
+      .eq("organization_id", user.id)
+      .maybeSingle<OrgRow>(),
+    supabase.from("OrganizationMember")
+      .select("dlsu_email, full_name", { count: "exact" })
+      .eq("organization_id", user.id)
+      .order("full_name")
+      .limit(1000)
+      .overrideTypes<{ dlsu_email: string; full_name: string | null }[], { merge: false }>(),
+    // Home College options straight from the `college` enum.
+    supabase.rpc("college_options"),
+  ]);
   if (!org) {
     return <p className="py-16 text-center font-body text-[14px] text-[#64748B]">No organization profile is linked to this account.</p>;
   }
 
   const logoPath = org.OrganizationImage[0]?.image_url ?? null;
   const resolve = await resolveProductMedia(supabase, [logoPath]);
+  const passwordChangedAt = typeof user.user_metadata?.password_changed_at === "string" ? user.user_metadata.password_changed_at : null;
 
   return (
     <OrgSettings
+      orgId={user.id}
+      colleges={Array.isArray(colleges) ? (colleges as string[]) : []}
       initialTab={tab}
-      membersLastUpdated={null}
+      memberCount={count ?? 0}
+      membersLastUpdated={org.members_updated_at ? dateFormat.format(new Date(org.members_updated_at)) : null}
+      passwordUpdated={relativeTime(passwordChangedAt)}
+      roster={(members ?? []).flatMap((member) => member.full_name ? [{ name: member.full_name, email: member.dlsu_email }] : [])}
       profile={{
         name: org.name,
-        email: org.organization_email ?? "",
+        // The login email is the source of truth; the Organization column mirrors it.
+        email: user.email ?? org.organization_email ?? "",
         contactPerson: org.contact_person ?? "",
         contactPersonEmail: org.contact_person_email ?? "",
-        bio: "",
+        contactNumber: org.contact_number ?? "",
+        contactPersonLink: org.contact_person_link ?? "",
+        homeCollege: org.home_college ?? "",
+        bio: org.bio ?? "",
         logoUrl: resolve(logoPath),
       }}
     />

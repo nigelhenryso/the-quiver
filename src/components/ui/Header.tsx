@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from './Button';
-import { Search } from 'lucide-react';
+import { DoorOpen, Loader2, Search, Settings } from 'lucide-react';
 import { QuiverLogo, ShoppingCartLogo, UserLogo, MarketLogo } from './logos';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -29,6 +29,12 @@ export interface HeaderProps {
   onLogin?: () => void;
   onCreateAccount?: () => void;
 }
+
+// Account dropdown under the person icon (student and org headers).
+const USER_MENU_CLASS =
+  'absolute right-0 top-[calc(100%+10px)] z-50 flex w-max min-w-[132px] flex-col rounded-[10px] border border-[#E2E8F0] bg-white p-1 font-body shadow-[0px_8px_24px_-6px_rgba(0,77,49,0.25),0px_2px_6px_rgba(0,0,0,0.08)]';
+const USER_MENU_ITEM_CLASS =
+  'flex w-full items-center gap-2 whitespace-nowrap rounded-[7px] px-2.5 py-1.5 text-left text-[13px] font-semibold outline-none transition-colors disabled:cursor-wait disabled:opacity-70';
 
 export const Header = ({
   student,
@@ -295,26 +301,18 @@ export const Header = ({
                     {isUserMenuOpen && (
                       <div
                         role="menu"
-                        className="absolute right-0 top-[calc(100%+12px)] z-50 flex w-[180px] flex-col overflow-hidden rounded-[12px] bg-white py-1 shadow-[0px_4px_8.8px_rgba(0,0,0,0.25)]"
+                        className={USER_MENU_CLASS}
                       >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setIsUserMenuOpen(false);
-                            router.push('/studentProfile');
-                          }}
-                          className="px-4 py-2 text-left text-[16px] text-[#145B46] hover:bg-[#E6FAF2]"
-                        >
-                          My Profile
-                        </button>
                         <button
                           type="button"
                           role="menuitem"
                           disabled={isLoggingOut}
                           onClick={() => void handleLogout()}
-                          className="px-4 py-2 text-left text-[16px] font-bold text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-60"
+                          className={`${USER_MENU_ITEM_CLASS} text-[#B91C1C] hover:bg-[#FDECEC] focus-visible:bg-[#FDECEC]`}
                         >
+                          {isLoggingOut
+                            ? <Loader2 aria-hidden="true" size={15} className="animate-spin" />
+                            : <DoorOpen aria-hidden="true" size={15} strokeWidth={2.25} />}
                           {isLoggingOut ? 'Logging out…' : 'Log out'}
                         </button>
                       </div>
@@ -394,7 +392,7 @@ export const Header = ({
                     {isUserMenuOpen && (
                       <div
                         role="menu"
-                        className="absolute right-0 top-[calc(100%+12px)] z-50 flex w-[180px] flex-col overflow-hidden rounded-[12px] bg-white py-1 shadow-[0px_4px_8.8px_rgba(0,0,0,0.25)]"
+                        className={USER_MENU_CLASS}
                       >
                         <button
                           type="button"
@@ -403,17 +401,22 @@ export const Header = ({
                             setIsUserMenuOpen(false);
                             router.push('/orgProfile');
                           }}
-                          className="px-4 py-2 text-left text-[16px] text-[#145B46] hover:bg-[#E6FAF2]"
+                          className={`${USER_MENU_ITEM_CLASS} text-[#145B46] hover:bg-[#E6FAF2] focus-visible:bg-[#E6FAF2]`}
                         >
+                          <Settings aria-hidden="true" size={15} strokeWidth={2.25} />
                           Account Settings
                         </button>
+                        <div role="separator" className="mx-2 my-1 h-px bg-[#E2E8F0]" />
                         <button
                           type="button"
                           role="menuitem"
                           disabled={isLoggingOut}
                           onClick={() => void handleLogout()}
-                          className="px-4 py-2 text-left text-[16px] font-bold text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-60"
+                          className={`${USER_MENU_ITEM_CLASS} text-[#B91C1C] hover:bg-[#FDECEC] focus-visible:bg-[#FDECEC]`}
                         >
+                          {isLoggingOut
+                            ? <Loader2 aria-hidden="true" size={15} className="animate-spin" />
+                            : <DoorOpen aria-hidden="true" size={15} strokeWidth={2.25} />}
                           {isLoggingOut ? 'Logging out…' : 'Log out'}
                         </button>
                       </div>
