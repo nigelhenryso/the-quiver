@@ -22,13 +22,6 @@ function countStock(variant: VariantFields, sizes: string[]) {
   return sizes.reduce((total, size) => total + (Number(variant.stock.get(size.toLowerCase())) || 0), 0);
 }
 
-const pickupFields = [
-  { id: "contact-person", label: "Contact Person", placeholder: "Enter Name of Contact Person", type: "text", autoComplete: "name", required: true },
-  { id: "contact-email", label: "Contact Email", placeholder: "Enter Email of Contact Person", type: "email", autoComplete: "email", required: true },
-  { id: "contact-number", label: "Contact Number", placeholder: "Enter Contact Number of Contact Person", type: "tel", autoComplete: "tel", required: true },
-  { id: "contact-social-url", label: "Contact Social URL", placeholder: "Enter Social Media Link of Contact Person", type: "url", autoComplete: "url", required: false },
-] as const;
-
 export default function ProductListingDetails({ variants, setVariants, sizes, setSizes, existing }: {
   variants: VariantFields[];
   setVariants: Dispatch<SetStateAction<VariantFields[]>>;
@@ -135,18 +128,6 @@ export default function ProductListingDetails({ variants, setVariants, sizes, se
             onClose={() => setConfiguring(false)}
           />
         )}
-      </section>
-      <section id="pickup-information" aria-labelledby="pickup-information-heading" className={productCardClass}>
-        <h2 id="pickup-information-heading" className={productHeadingClass}>Pickup Information</h2>
-        <div className="mt-4 space-y-5">
-          {pickupFields.map(({ id, ...field }) => (
-            <ListingInput key={id} id={id} {...field} required={!existing && field.required} defaultValue={
-              id === "contact-person" ? existing?.pickup_contact_person ?? "" :
-              id === "contact-email" ? existing?.pickup_contact_email ?? "" :
-              id === "contact-number" ? existing?.pickup_contact_number ?? "" : existing?.pickup_social_url ?? ""
-            } />
-          ))}
-        </div>
       </section>
     </>
   );

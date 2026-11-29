@@ -34,6 +34,7 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
 
   const selected = data.lines.filter((line) => checked.has(line.cartItemId) && canCheckOut(line));
   const totalItems = selected.reduce((sum, line) => sum + line.quantity, 0);
+  const contact = data.pickupContact;
   const merchandiseTotal = selected.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
   const discount = 0; // Order.discount — no discounts are offered yet
   const totalCost = merchandiseTotal - discount;
@@ -151,19 +152,19 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
         <section aria-labelledby="pickup-heading" className={`mt-[47.5px] ${panelClass} px-6 pb-[12.5px] pt-[12.5px] text-center font-heading text-[14.5px] leading-[21.5px] lg:text-[18px]`}>
           <h2 id="pickup-heading">Please contact the point person below a day before you pick up your order:</h2>
           <div className="mt-[21.5px] space-y-[21.5px] font-body">
-            {data.pickupContacts.length === 0 && <p>{data.organization.name} will reach out with pickup details.</p>}
-            {data.pickupContacts.map((contact) => (
-              <address key={JSON.stringify(contact)} className="not-italic">
+            {!contact && <p>{data.organization.name} will reach out with pickup details.</p>}
+            {contact && (
+              <address className="not-italic">
                 <p>{contact.person ?? "—"}</p>
                 <p>{contact.email ? <a href={`mailto:${contact.email}`} className="hover:underline">{contact.email}</a> : "—"}</p>
                 <p>{contact.number ?? "—"}</p>
                 <p>
-                  {contact.socialUrl
-                    ? <a href={contact.socialUrl} target="_blank" rel="noreferrer" className="break-all hover:underline">{contact.socialUrl}</a>
+                  {contact.link
+                    ? <a href={contact.link} target="_blank" rel="noreferrer" className="break-all hover:underline">{contact.link}</a>
                     : "—"}
                 </p>
               </address>
-            ))}
+            )}
           </div>
           <p className="mt-[21.5px]">Note: Orders cannot be cancelled.</p>
           <label className="mt-[18px] inline-flex cursor-pointer items-center gap-[21.5px] font-body">

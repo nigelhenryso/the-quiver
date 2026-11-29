@@ -31,8 +31,9 @@ export type PickupContact = {
   person: string | null;
   email: string | null;
   number: string | null;
-  socialUrl: string | null;
+  link: string | null;
 };
+
 
 export type CheckoutData = {
   organization: OrgSummary;
@@ -40,7 +41,8 @@ export type CheckoutData = {
   lines: CartLine[];
   selectedIds: string[];
   student: { name: string; contactNo: string | null };
-  pickupContacts: PickupContact[];
+  /** The organization's point person for pickups (null if the org hasn't set one). */
+  pickupContact: PickupContact | null;
 };
 
 export type PaymentChoice = "ftf" | "online";
@@ -67,5 +69,4 @@ export type StudentOrder = {
   totalCost: number;
   paid: boolean;
   rating: number | null;
-  pickupContact: PickupContact | null;
 };

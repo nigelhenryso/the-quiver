@@ -33,10 +33,6 @@ type ProductRow = {
   name: string;
   price: number | string;
   is_active: boolean;
-  pickup_contact_person: string | null;
-  pickup_contact_email: string | null;
-  pickup_contact_number: string | null;
-  pickup_social_url: string | null;
   ProductImage: { image_url: string; position: number | null }[];
   Organization?: OrgRow | null;
   /** Cart only: every option of the product, for switching a line's variant. */
@@ -69,7 +65,6 @@ type CartRow = {
 
 const ORG_FIELDS = "organization_id, name, acronym, OrganizationImage (image_url)";
 const PRODUCT_FIELDS = `product_id, name, price, is_active,
-  pickup_contact_person, pickup_contact_email, pickup_contact_number, pickup_social_url,
   ProductImage (image_url, position)`;
 
 const CART_SELECT = `order_cart_id, organization_id,
@@ -100,13 +95,20 @@ function toOrg(row: OrgRow, resolve: Resolve): OrgSummary {
   };
 }
 
-function toPickup(product: ProductRow): PickupContact {
-  return {
-    person: product.pickup_contact_person,
-    email: product.pickup_contact_email,
-    number: product.pickup_contact_number,
-    socialUrl: product.pickup_social_url,
+/** The organization's point person for pickups, or null if none is set. */
+async function getOrgPickupContact(supabase: SupabaseClient, organizationId: string): Promise<PickupContact | null> {
+  const { data } = await supabase.from(ORGANIZATION_TABLE)
+    .select("contact_person, contact_person_email, contact_number, contact_person_link")
+    .eq("organization_id", organizationId)
+    .maybeSingle<{ contact_person: string | null; contact_person_email: string | null; contact_number: string | null; contact_person_link: string | null }>();
+  if (!data) return null;
+  const contact = {
+    person: data.contact_person?.trim() || null,
+    email: data.contact_person_email?.trim() || null,
+    number: data.contact_number?.trim() || null,
+    link: data.contact_person_link?.trim() || null,
   };
+  return contact.person || contact.email || contact.number || contact.link ? contact : null;
 }
 
 function cartImageRefs(rows: CartRow[]) {
@@ -206,14 +208,7 @@ export async function getCheckout(
 
   const resolve = await resolveProductMedia(supabase, cartImageRefs(carts));
 
-  // One point person per distinct contact across the cart's products.
-  const contacts = new Map<string, PickupContact>();
-  for (const item of cart.OrderCartItem) {
-    const product = item.Inventory?.ProductVariant?.Product;
-    if (!product) continue;
-    const contact = toPickup(product);
-    contacts.set(JSON.stringify(contact), contact);
-  }
+  const pickupContact = await getOrgPickupContact(supabase, cart.Organization!.organization_id);
 
   return {
     organization: toOrg(cart.Organization!, resolve),
@@ -225,7 +220,7 @@ export async function getCheckout(
       name: [student?.first_name, student?.last_name].filter(Boolean).join(" ") || "Student",
       contactNo: student?.contact_no ?? null,
     },
-    pickupContacts: [...contacts.values()],
+    pickupContact,
   };
 }
 
@@ -291,7 +286,6 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
     totalCost: lines.reduce((sum, line) => sum + line.totalCost, 0),
     paid: row.Payment.length > 0,
     rating: rating?.rating ?? null,
-    pickupContact: products[0] ? toPickup(products[0]) : null,
   };
 }
 

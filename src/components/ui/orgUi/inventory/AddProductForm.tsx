@@ -22,7 +22,6 @@ const OTHER_CATEGORY = "other";
 const sections = [
   { id: "basic-information", label: "Basic Information" },
   { id: "sales-information", label: "Sales Information" },
-  { id: "pickup-information", label: "Pickup Information" },
 ] as const;
 
 
@@ -118,7 +117,7 @@ export default function AddProductForm({ categories, showListingDetails = false,
     if (!showListingDetails) return;
     const updateProgress = () => {
       if (window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
-        setActiveSection(sections[2].id);
+        setActiveSection(sections[sections.length - 1].id);
         return;
       }
       const current = [...sections].reverse().find(({ id }) => {
