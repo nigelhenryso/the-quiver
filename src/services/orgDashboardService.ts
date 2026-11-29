@@ -5,13 +5,13 @@ import {
   ORGANIZATION_TABLE,
 } from "@/src/lib/supabase/tables";
 import type { OrderStatus, ProductSize } from "@/src/types/enums";
-import type { MonthlyCompletion, OrgDashboard, RecentOrder } from "@/src/types/Dashboard";
+import { DASHBOARD_PERIODS, type Completion, type DashboardPeriod, type OrgDashboard, type RecentOrder } from "@/src/types/Dashboard";
+import { manilaDateKey, termBounds } from "@/src/lib/sales";
 import type { ProductImage } from "@/src/types/ProductImage";
 import { DEFAULT_VARIANT_NAME } from "@/src/types/ProductVariant";
 import { resolveProductMedia } from "./productMedia";
 
-const TIME_ZONE = "Asia/Manila";
-const MONTHS_SHOWN = 4; 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const RECENT_ORDERS = 5;
 
 export type LineRow = {
@@ -36,20 +36,24 @@ type OrderRow = {
   Payment: { amount: number; made_at: string; PaymentMode: { name: string } | null }[];
 };
 
-function manilaYearMonth(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, year: "numeric", month: "numeric" })
-    .formatToParts(date);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  return { year: get("year"), month: get("month") };
+/**
+ * Inclusive Manila "YYYY-MM-DD" bounds of each dashboard period (null = open).
+ * Weekly = today and the 6 days before; Termly = the current term (same terms as the Sales page).
+ */
+function periodBounds(now: Date): Record<DashboardPeriod, { from: string | null; to: string | null }> {
+  const today = manilaDateKey(now);
+  return {
+    Daily: { from: today, to: today },
+    Weekly: { from: manilaDateKey(new Date(now.getTime() - 6 * DAY_MS)), to: today },
+    Monthly: { from: `${today.slice(0, 7)}-01`, to: `${today.slice(0, 7)}-31` },
+    Termly: termBounds(today),
+    Yearly: { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` },
+    "All-Time": { from: null, to: null },
+  };
 }
 
-function monthLabel(year: number, month: number) {
-  return new Date(Date.UTC(year, month - 1, 15)).toLocaleString("en-US", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
+const inBounds = (key: string, bounds: { from: string | null; to: string | null }) =>
+  (!bounds.from || key >= bounds.from) && (!bounds.to || key <= bounds.to);
 
 const capitalize = (text: string) => text.trim().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
 
@@ -152,33 +156,20 @@ export async function getOrgDashboard(
     pendingClaim: orders.filter((o) => o.status === "R4P" || o.status === "Unclaimed").length, //number of ready for pick up orders
   };
 
-  const current = manilaYearMonth(now);
-  const completionByMonth: MonthlyCompletion[] = Array.from({ length: MONTHS_SHOWN }, (_, i) => {
-    const d = new Date(Date.UTC(current.year, current.month - 1 - i, 1));
-    const year = d.getUTCFullYear();
-    const month = d.getUTCMonth() + 1;
-    const inMonth = orders.filter((o) => {
-      const ym = manilaYearMonth(new Date(o.placed_at));
-      return ym.year === year && ym.month === month;
-    });
-    return {
-      month: monthLabel(year, month),
-      completed: inMonth.filter((o) => o.status === "Claimed").length,
-      total: inMonth.length,
-    };
-  });
-
-  const weekAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-  const salesByPeriod = { Weekly: 0, Monthly: 0, Yearly: 0 };
+  const bounds = periodBounds(now);
+  const salesByPeriod = Object.fromEntries(DASHBOARD_PERIODS.map((p) => [p, 0])) as Record<DashboardPeriod, number>;
+  const completionByPeriod = Object.fromEntries(
+    DASHBOARD_PERIODS.map((p) => [p, { completed: 0, total: 0 }]),
+  ) as Record<DashboardPeriod, Completion>;
   for (const o of orders) {
-    if (o.Payment.length === 0) continue;
-    const total = orgTotal(o.order_id);
-    const placed = new Date(o.placed_at);
-    const ym = manilaYearMonth(placed);
-    if (placed.getTime() >= weekAgo) salesByPeriod.Weekly += total;
-    if (ym.year === current.year) {
-      salesByPeriod.Yearly += total;
-      if (ym.month === current.month) salesByPeriod.Monthly += total;
+    const key = manilaDateKey(o.placed_at);
+    const paid = o.Payment.length > 0;
+    const total = paid ? orgTotal(o.order_id) : 0;
+    for (const period of DASHBOARD_PERIODS) {
+      if (!inBounds(key, bounds[period])) continue;
+      completionByPeriod[period].total += 1;
+      if (o.status === "Claimed") completionByPeriod[period].completed += 1;
+      if (paid) salesByPeriod[period] += total;
     }
   }
 
@@ -204,7 +195,7 @@ export async function getOrgDashboard(
     orgName: org.acronym || org.name,
     stats,
     salesByPeriod,
-    completionByMonth,
+    completionByPeriod,
     recentOrders,
   };
 }

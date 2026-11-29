@@ -27,7 +27,7 @@ type StatCardProps = {
 export default function StatCard({ value, label, badge, footnote, linkLabel, href }: StatCardProps) {
   return (
     <div className="relative rounded-[8px] border border-[#2F8F6B]/50 bg-[#F3FFF6] shadow-[0_2px_4px_rgba(0,0,0,0.25)] transition-all duration-200 ease-in-out hover:scale-105 hover:border-[#004D31] hover:shadow-lg">
-      {badge && <div className="absolute right-3 top-3 z-10 flex h-[20px] items-center">{badge}</div>}
+      {badge && <div className="absolute right-3 top-3 z-10 flex items-center">{badge}</div>}
 
       <Link href={href} aria-label={`${label}: ${linkLabel}`} className="group flex h-full flex-col px-5 pb-3 pt-10">
         <p className="font-heading text-[44px] leading-none text-[#008A58]">{value}</p>
