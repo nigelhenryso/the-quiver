@@ -101,7 +101,7 @@ export default function ProductListingDetails({ variants, setVariants, existing 
             </div>
           )}
           <div className="max-w-[720px] space-y-4 sm:ml-9">
-            <PreOrderSwitch existing={existing} />
+            <PreOrderSwitch initialStart={existing?.preorder_start_date} initialEnd={existing?.preorder_end_date} isNewProduct={!existing} />
             <ListingSwitch id="org-exclusive" label="Org-Exclusive" defaultChecked={existing?.is_for_members_only}>
               Make the product available to organization members only.
             </ListingSwitch>
@@ -126,15 +126,15 @@ function ListingInput({ id, label, required, disabled, currency, rowClassName = 
   );
 }
 
-function PreOrderSwitch({ existing }: { existing?: EditableProduct }) {
-  const initialStart = existing?.preorder_start_date;
-  const initialEnd = existing?.preorder_end_date;
+function PreOrderSwitch({ initialStart, initialEnd, isNewProduct }: {
+  initialStart?: string | null;
+  initialEnd?: string | null;
+  isNewProduct: boolean;
+}) {
   const [startDate, setStartDate] = useState(initialStart ?? "");
   const [endDate, setEndDate] = useState(initialEnd ?? "");
-  const today = manilaToday();
-  const live = Boolean(existing?.is_active && (!initialStart || (initialEnd && initialEnd < today)));
-  const startLocked = live || Boolean(existing?.is_active && initialStart && initialStart <= today);
-  const minEndDate = startDate > today ? startDate : today;
+  const minStartDate = isNewProduct ? manilaToday() : undefined;
+  const minEndDate = startDate > (minStartDate ?? "") ? startDate : minStartDate;
 
   return (
     <ListingSwitch
@@ -145,8 +145,8 @@ function PreOrderSwitch({ existing }: { existing?: EditableProduct }) {
       showDisabledDetails={live}
       details={
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-          <PreOrderDateField label="Starts from" name="pre-order-start" value={startDate} min={today} max={endDate || undefined} disabled={startLocked} onChange={(event) => setStartDate(event.target.value)} />
-          <PreOrderDateField label="until" name="pre-order-end" value={endDate} min={minEndDate} disabled={live} onChange={(event) => setEndDate(event.target.value)} />
+          <PreOrderDateField label="Starts from" name="pre-order-start" value={startDate} min={minStartDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
+          <PreOrderDateField label="until" name="pre-order-end" value={endDate} min={minEndDate} onChange={(event) => setEndDate(event.target.value)} />
         </div>
       }
     >
