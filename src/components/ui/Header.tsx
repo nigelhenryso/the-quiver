@@ -405,7 +405,7 @@ export const Header = ({
                           }}
                           className="px-4 py-2 text-left text-[16px] text-[#145B46] hover:bg-[#E6FAF2]"
                         >
-                          Org Profile
+                          Account Settings
                         </button>
                         <button
                           type="button"
