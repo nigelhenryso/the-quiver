@@ -13,7 +13,7 @@ export type StockSort = "asc" | "desc" | null;
 // checkbox | product | price | stock | performance | category | status | actions
 // header and rows share this so the columns line up
 const COLS =
-  "grid grid-cols-[40px_minmax(240px,1fr)_120px_160px_150px_110px_140px_170px] gap-x-3";
+  "grid grid-cols-[40px_minmax(220px,1fr)_110px_133px_125px_100px_125px_190px] gap-x-3";
 
 type ProductTableProps = {
   products: InventoryProduct[]; // only the rows for the current page
@@ -23,7 +23,7 @@ type ProductTableProps = {
   stockSort: StockSort;
   onSortStock: () => void;
   onTogglePublish: (product: InventoryProduct) => void;
-  onDelete: (product: InventoryProduct) => void;
+  onChangeStock: (product: InventoryProduct) => void;
 };
 
 function formatPhp(amount: number) {
@@ -40,7 +40,7 @@ export default function ProductTable({
   stockSort,
   onSortStock,
   onTogglePublish,
-  onDelete,
+  onChangeStock,
 }: ProductTableProps) {
   const selectedOnPage = products.filter((p) => selected.has(p.id)).length;
   const allSelected = products.length > 0 && selectedOnPage === products.length;
@@ -91,6 +91,7 @@ export default function ProductTable({
         {/* rows */}
         {products.map((p) => {
           const isSelected = selected.has(p.id);
+          const isPublished = p.status !== "unpublished";
           return (
             <div
               key={p.id}
@@ -131,10 +132,10 @@ export default function ProductTable({
                 {getProductCategories(p).join(", ")}
               </p>
               <div>
-                <StatusPill published={p.isActive} />
+                <StatusPill status={p.status} />
               </div>
 
-              <div className="flex items-center gap-5">
+              <div className="flex items-center gap-3 whitespace-nowrap">
                 {/* While a row is checked, use the bulk bar to change publication status. */}
                 <Link
                   href={`/inventory/${p.productId}`}
@@ -146,6 +147,17 @@ export default function ProductTable({
                 >
                   Edit
                 </Link>
+                {(p.status === "live" || p.status === "unstocked") && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeStock(p)}
+                    className={`${lato.className} text-[12px] font-bold transition-all duration-200 hover:scale-110 hover:underline ${
+                      p.status === "unstocked" ? "text-[#A14B00]" : "text-[#1E3A2C]"
+                    }`}
+                  >
+                    {p.status === "unstocked" ? "Set Stock" : "Update Stock"}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={isSelected}
@@ -153,20 +165,12 @@ export default function ProductTable({
                   className={`${lato.className} text-[12px] font-bold transition-all duration-200 hover:scale-110 hover:underline ${
                     isSelected
                       ? "cursor-default text-[#B5BEB9] no-underline hover:scale-100 hover:no-underline"
-                      : p.isActive
+                      : isPublished
                         ? "text-[#D0021B]"
                         : "text-[#008A58]"
                   }`}
                 >
-                  {p.isActive ? "Unpublish" : "Publish"}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete ${p.name}`}
-                  onClick={() => onDelete(p)}
-                  className={`${lato.className} text-[12px] font-bold text-[#B42318] hover:underline`}
-                >
-                  Delete
+                  {isPublished ? "Unpublish" : "Publish"}
                 </button>
               </div>
 

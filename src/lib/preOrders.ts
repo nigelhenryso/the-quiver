@@ -1,6 +1,6 @@
 /** Today's date in Manila as YYYY-MM-DD (pre-order dates are plain dates). */
-export function manilaToday() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
+export function manilaToday(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(now);
 }
 
 /** True when `today` is within the pre-order's start–end dates (no end date = open-ended). */
