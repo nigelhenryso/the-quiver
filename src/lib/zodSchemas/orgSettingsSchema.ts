@@ -61,6 +61,14 @@ export const orgLogoFileSchema = z
   .refine((file) => file.type in ORG_LOGO_TYPES, 'Use a PNG, JPG, or SVG image.')
   .refine((file) => file.size <= LOGO_MAX_BYTES, 'The logo must be 5MB or smaller.');
 
+export const ORG_BANNER_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+export const ORG_BANNER_MAX_BYTES = 5 * 1024 * 1024;
+
+export const orgBannerFileSchema = z.file()
+  .mime(Object.keys(ORG_BANNER_TYPES), 'Use a PNG, JPG, or WebP image.')
+  .min(1, 'Choose a non-empty image file.')
+  .max(ORG_BANNER_MAX_BYTES, 'The banner must be 5MB or smaller.');
+
 // ── Security Settings ────────────────────────────────────────────────────────────────────────────
 
 export const PASSWORD_RULES = [

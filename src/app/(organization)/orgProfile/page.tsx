@@ -24,6 +24,7 @@ type OrgRow = {
   contact_person_link: string | null;
   home_college: string | null;
   bio: string | null;
+  banner_url: string | null;
   members_updated_at: string | null;
   OrganizationImage: { image_url: string }[];
 };
@@ -40,7 +41,7 @@ async function Settings({ searchParams }: { searchParams: SearchParams }) {
   const [{ data: org }, { data: members, count }, { data: colleges }] = await Promise.all([
     supabase.from(ORGANIZATION_TABLE)
       .select(`name, organization_email, contact_person, contact_person_email, contact_number, contact_person_link,
-        home_college, bio, members_updated_at, OrganizationImage (image_url)`)
+        home_college, bio, banner_url, members_updated_at, OrganizationImage (image_url)`)
       .eq("organization_id", user.id)
       .maybeSingle<OrgRow>(),
     supabase.from("OrganizationMember")
@@ -57,7 +58,7 @@ async function Settings({ searchParams }: { searchParams: SearchParams }) {
   }
 
   const logoPath = org.OrganizationImage[0]?.image_url ?? null;
-  const resolve = await resolveProductMedia(supabase, [logoPath]);
+  const resolve = await resolveProductMedia(supabase, [logoPath, org.banner_url]);
   const passwordChangedAt = typeof user.user_metadata?.password_changed_at === "string" ? user.user_metadata.password_changed_at : null;
 
   return (
@@ -80,6 +81,7 @@ async function Settings({ searchParams }: { searchParams: SearchParams }) {
         homeCollege: org.home_college ?? "",
         bio: org.bio ?? "",
         logoUrl: resolve(logoPath),
+        bannerUrl: resolve(org.banner_url),
       }}
     />
   );

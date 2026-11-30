@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Lock, Upload } from "lucide-react";
-import { setOrgLogo, updateOrgProfile, type SettingsResult } from "@/src/actions/orgSettingsActions";
+import { setOrgBanner, setOrgLogo, updateOrgProfile, type SettingsResult } from "@/src/actions/orgSettingsActions";
 import { supabase } from "@/src/lib/supabase/client";
 import { toFieldErrors } from "@/src/lib/zodSchemas/authSchema";
-import { ORG_LOGO_TYPES, orgLogoFileSchema, orgProfileSchema, type OrgProfileInput } from "@/src/lib/zodSchemas/orgSettingsSchema";
+import { ORG_BANNER_TYPES, ORG_LOGO_TYPES, orgBannerFileSchema, orgLogoFileSchema, orgProfileSchema, type OrgProfileInput } from "@/src/lib/zodSchemas/orgSettingsSchema";
 import { PRODUCT_MEDIA_BUCKET } from "@/src/services/productMedia";
 import { FormMessage, PrimaryButton, SecondaryButton, SettingsCard, focusRing } from "./SettingsShell";
 
@@ -20,6 +20,7 @@ export type OrgProfileValues = {
   homeCollege: string;
   bio: string;
   logoUrl: string | null;
+  bannerUrl: string | null;
 };
 
 /** Someone on the org's uploaded member list, offered as a contact person. */
@@ -64,13 +65,21 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(initial.logoUrl);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [bannerDraft, setBannerDraft] = useState<{ file: File; preview: string } | null>();
+  const [bannerError, setBannerError] = useState<string | null>(null);
   const [result, setResult] = useState<SettingsResult | null>(null);
   const [errors, setErrors] = useState<Partial<Record<ProfileField, string>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [saving, startSaving] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
+  const bannerInput = useRef<HTMLInputElement>(null);
   const rosterListId = useId();
   const logoChanged = logoFile !== null || logoPreview !== initial.logoUrl;
+  const bannerPreview = bannerDraft === undefined ? initial.bannerUrl : bannerDraft?.preview;
+
+  useEffect(() => {
+    if (bannerDraft) return () => URL.revokeObjectURL(bannerDraft.preview);
+  }, [bannerDraft]);
 
   /** The editable fields, as the schema expects them (email and logo are handled separately). */
   const formInput = (current: OrgProfileValues): OrgProfileInput => ({
@@ -127,11 +136,32 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
     if (fileInput.current) fileInput.current.value = "";
   }
 
+  function pickBanner(file: File | undefined) {
+    if (!file) return;
+    setResult(null);
+    const parsed = orgBannerFileSchema.safeParse(file);
+    if (!parsed.success) {
+      if (bannerInput.current) bannerInput.current.value = "";
+      setBannerError(parsed.error.issues[0]?.message ?? "Choose another image.");
+      return;
+    }
+    setBannerError(null);
+    setBannerDraft({ file, preview: URL.createObjectURL(file) });
+  }
+
+  function setBannerRemoval(remove = true) {
+    setResult(null);
+    setBannerError(null);
+    setBannerDraft(remove && initial.bannerUrl ? null : undefined);
+    if (bannerInput.current) bannerInput.current.value = "";
+  }
+
   function discard() {
     setValues(initial);
     removeLogo();
     setLogoPreview(initial.logoUrl);
     setLogoError(null);
+    setBannerRemoval(false);
     setErrors({});
     setSubmitted(false);
     setResult(null);
@@ -141,7 +171,7 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
     setResult(null);
     setSubmitted(true);
     const parsed = validate(values);
-    if (!parsed.success || logoError) return setResult({ ok: false, message: "Fix the highlighted fields first." });
+    if (!parsed.success || logoError || bannerError) return setResult({ ok: false, message: "Fix the highlighted fields first." });
     startSaving(async () => {
       if (logoChanged) {
         let path: string | null = null;
@@ -158,11 +188,27 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
       }
       // The server action re-checks the same schema.
       const saved = await updateOrgProfile(formInput(values));
-      setResult(saved);
-      if (saved.ok) {
-        setLogoFile(null);
-        router.refresh();
+      if (!saved.ok) return setResult(saved);
+
+      if (bannerDraft !== undefined) {
+        let path: string | null = null;
+        const storage = supabase.storage.from(PRODUCT_MEDIA_BUCKET);
+        if (bannerDraft) {
+          const { file } = bannerDraft;
+          path = `${orgId}/org-banner/${crypto.randomUUID()}.${ORG_BANNER_TYPES[file.type]}`;
+          const { error } = await storage.upload(path, file, { contentType: file.type });
+          if (error) return setResult({ ok: false, message: "Couldn't upload the banner. Try again." });
+        }
+        const banner = await setOrgBanner(path).catch(() => ({ ok: false as const, message: "Couldn't confirm the banner update. Try again." }));
+        if (!banner.ok) {
+          if (path) await storage.remove([path]);
+          return setResult(banner);
+        }
+        setBannerRemoval(false);
       }
+      setResult(saved);
+      setLogoFile(null);
+      router.refresh();
     });
   }
 
@@ -215,6 +261,40 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
             </div>
             {logoChanged && !logoError && <p className="font-body text-[12px] text-[#64748B]">Save changes to apply the new logo.</p>}
             {logoError && <p role="alert" className="font-body text-[12px] text-[#DC2626]">{logoError}</p>}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-6 rounded-[12px] border border-dashed border-[#E2E8F0] bg-[rgba(248,250,252,0.7)] p-[17px]">
+          <div className="aspect-[4/1] w-full max-w-[320px] overflow-hidden rounded-[12px] bg-[#D9D9D9]">
+            {bannerPreview && (
+              // eslint-disable-next-line @next/next/no-img-element -- local preview / signed storage URL
+              <img src={bannerPreview} alt="Organization banner preview" className="size-full object-cover" />
+            )}
+          </div>
+          <div className="flex flex-col gap-1">
+            <h3 className="font-body text-[14px] font-semibold text-[#1E293B]">Organization Banner</h3>
+            <p id="org-banner-hint" className="font-body text-[12px] text-[#64748B]">Use a wide PNG, JPG, or WebP image up to 5MB.</p>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <input
+                ref={bannerInput}
+                id="org-banner"
+                type="file"
+                accept={Object.keys(ORG_BANNER_TYPES).join(",")}
+                aria-describedby="org-banner-hint"
+                disabled={saving}
+                onChange={(event) => pickBanner(event.target.files?.[0])}
+                className="peer sr-only"
+              />
+              <label htmlFor="org-banner" className="flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] px-3 font-body text-[12px] font-semibold text-[#006A4E] hover:bg-[#D1FAE5] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#006A4E] peer-disabled:opacity-50">
+                <Upload aria-hidden="true" size={12} strokeWidth={2.5} />
+                Upload Banner
+              </label>
+              <button type="button" onClick={() => setBannerRemoval()} disabled={saving || (!bannerPreview && !bannerError)} className={`rounded-[6px] px-3 py-1.5 font-body text-[12px] font-medium text-[#64748B] hover:text-[#334155] disabled:opacity-50 ${focusRing}`}>
+                Remove Banner
+              </button>
+            </div>
+            {bannerDraft !== undefined && !bannerError && <p className="font-body text-[12px] text-[#64748B]">Save changes to update your storefront banner.</p>}
+            {bannerError && <p role="alert" className="font-body text-[12px] text-[#DC2626]">{bannerError}</p>}
           </div>
         </div>
 
