@@ -1,12 +1,17 @@
 "use client";
 
-import { useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { CalendarDays, Trash2, Wrench } from "lucide-react";
+import { useCallback, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { CalendarDays, Plus, Trash2, X } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
+import { manilaToday } from "@/src/lib/preOrders";
 import type { VariantFields } from "@/src/services/createProduct";
 import type { EditableProduct } from "@/src/services/editProduct";
+import { PRODUCT_SIZES, type ProductSize } from "@/src/types/enums";
+import ConfirmModal from "./ConfirmModal";
 import UploadSlot from "./UploadSlot";
-import VariantConfigurationDialog, { getVariantColorLabel, getVariantSizeLabel } from "./VariantConfigurationDialog";
+import { dropdownDividerClass, dropdownPanelClass, dropdownRowClass } from "./FilterBar";
 import { pickupFieldRowClass, productCardClass } from "./productFormLayout";
 
 export const productHeadingClass = "border-b border-[#DDE5E0] pb-2 font-body font-bold text-[22px] text-[#6D8C78]";
@@ -18,51 +23,28 @@ const variantInputClass = `${productInputStyle} w-full min-w-0`;
 const fieldLabelClass = "font-body text-[14px] text-[#626963] sm:text-right";
 const salesRowClass = "grid items-center gap-2 sm:grid-cols-[5rem_minmax(0,1fr)] sm:gap-x-4";
 
-function countStock(variant: VariantFields, sizes: string[]) {
-  return sizes.reduce((total, size) => total + (Number(variant.stock.get(size.toLowerCase())) || 0), 0);
+function stockSizes(variant: VariantFields): (ProductSize | "")[] {
+  return variant.sizes.length ? variant.sizes : [""];
 }
 
-const pickupFields = [
-  { id: "contact-person", label: "Contact Person", placeholder: "Enter Name of Contact Person", type: "text", autoComplete: "name", required: true },
-  { id: "contact-email", label: "Contact Email", placeholder: "Enter Email of Contact Person", type: "email", autoComplete: "email", required: true },
-  { id: "contact-number", label: "Contact Number", placeholder: "Enter Contact Number of Contact Person", type: "tel", autoComplete: "tel", required: true },
-  { id: "contact-social-url", label: "Contact Social URL", placeholder: "Enter Social Media Link of Contact Person", type: "url", autoComplete: "url", required: false },
-] as const;
+function countStock(variant: VariantFields) {
+  return stockSizes(variant).reduce((total, size) => total + (Number(variant.stock.get(size)) || 0), 0);
+}
 
-export default function ProductListingDetails({ variants, setVariants, sizes, setSizes, existing }: {
+export default function ProductListingDetails({ variants, setVariants, existing }: {
   variants: VariantFields[];
   setVariants: Dispatch<SetStateAction<VariantFields[]>>;
-  sizes: string[];
-  setSizes: (sizes: string[]) => void;
   existing?: EditableProduct;
 }) {
-  const [configuring, setConfiguring] = useState(false);
   const hasVariants = variants.length > 0;
-  const stockSizes = sizes.length ? sizes : [""];
-  const totalStock = variants.reduce((total, variant) => total + countStock(variant, variant.sizes ?? stockSizes), 0);
+  const totalStock = variants.reduce((total, variant) => total + countStock(variant), 0);
 
-  function applyConfiguration(nextSizes: string[], colors: string[]) {
-    const rowColors = colors.length ? colors : nextSizes.length ? [""] : [];
-    const choices = nextSizes.length ? nextSizes : [""];
-    setVariants((rows) => {
-      const legacy = rows.filter((row) => row.label);
-      const available = rows.filter((row) => !row.label);
-      const configured = rowColors.flatMap<VariantFields>((color) => {
-        const matches = available.filter((row) => row.color.toLowerCase() === color.toLowerCase());
-        if (!matches.length) return [{ color, price: "", image: null, stock: new Map<string, string>() }];
-        const selectedSizes = new Set(choices.map((size) => size.toLowerCase()));
-        const retained = matches.map((row) => ({ ...row, sizes: (row.sizes ?? stockSizes).filter((size) => selectedSizes.has(size.toLowerCase())) }));
-        const assigned = new Set(retained.flatMap((row) => row.sizes.map((size) => size.toLowerCase())));
-        retained[0].sizes.push(...choices.filter((size) => !assigned.has(size.toLowerCase())));
-        return retained.filter((row) => row.sizes.length > 0);
-      });
-      return [...legacy, ...configured];
-    });
-    setSizes(nextSizes);
+  function addVariant() {
+    const row: VariantFields = { rowId: crypto.randomUUID(), name: "", price: "", image: null, sizes: [], stock: new Map() };
+    setVariants((rows) => [...rows, row]);
   }
 
   return (
-    <>
       <section id="sales-information" aria-labelledby="sales-information-heading" className={productCardClass}>
         <h2 id="sales-information-heading" className={productHeadingClass}>Sales Information</h2>
         <div className="mt-6 space-y-5">
@@ -71,25 +53,24 @@ export default function ProductListingDetails({ variants, setVariants, sizes, se
             <div className="min-w-0 space-y-4">
               {hasVariants && (
                 <div className="overflow-x-auto rounded-[5px] border border-[#DDE5E8]" tabIndex={0} role="region" aria-label="Product variants">
-                  <table className="w-full min-w-[800px] table-fixed font-body text-[13px]">
+                  <table className="w-full min-w-[745px] table-fixed font-body text-[13px]">
                     <thead className="border-b border-[#B7DDD0] bg-[#F7FCFA] text-left text-[#005B46]">
                       <tr>
-                        <th scope="col" className="w-[10%] px-3 py-2 font-normal">Image</th>
-                        <th scope="col" className="w-[12%] px-3 py-2 font-normal">{variants.some((row) => row.label) ? "Variant" : "Color"}</th>
-                        <th scope="col" className="w-[17%] px-3 py-2 font-normal">Variant Price</th>
-                        <th scope="col" className="w-[38%] px-2 py-2 font-normal">Sizes &amp; Stock Allotment</th>
-                        <th scope="col" className="w-[13%] px-3 py-2 text-center font-normal">Total Stock</th>
-                        <th scope="col" className="w-[10%] px-3 py-2 text-center font-normal">Actions</th>
+                        <th scope="col" className="w-16 px-3 py-2 font-normal">Image</th>
+                        <th scope="col" className="w-[24%] px-3 py-2 font-normal">Variant Name</th>
+                        <th scope="col" className="w-[15%] px-3 py-2 font-normal">Variant Price</th>
+                        <th scope="col" className="px-2 py-2 font-normal">Sizes &amp; Stock Allotment</th>
+                        <th scope="col" className="w-[5.75rem] px-3 py-2 text-center font-normal">Total Stock</th>
+                        <th scope="col" className="w-[4.75rem] px-3 py-2 text-center font-normal">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E4ECE7]">
                       {variants.map((variant) => (
                         <VariantRow
-                          key={variant.rowId ?? variant.color.toLowerCase()}
+                          key={variant.rowId}
                           variant={variant}
-                          sizes={variant.sizes ?? stockSizes}
-                          onChange={(change) => setVariants((rows) => rows.map((row) => row === variant ? { ...row, ...change } : row))}
-                          onRemove={() => setVariants((rows) => rows.filter((row) => row !== variant))}
+                          onChange={(change) => setVariants((rows) => rows.map((row) => row.rowId === variant.rowId ? { ...row, ...change } : row))}
+                          onRemove={() => setVariants((rows) => rows.filter((row) => row.rowId !== variant.rowId))}
                         />
                       ))}
                     </tbody>
@@ -98,14 +79,13 @@ export default function ProductListingDetails({ variants, setVariants, sizes, se
               )}
               <button
                 type="button"
-                onClick={() => setConfiguring(true)}
-                aria-haspopup="dialog"
+                onClick={addVariant}
                 className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[6px] border-2 border-dotted border-[#008A58] px-3 font-body text-[13px] text-[#00956D] hover:bg-[#F3FBF7]"
               >
                 <span className="flex size-[18px] items-center justify-center rounded-full border border-dashed border-[#008A58]">
-                  <Wrench size={11} aria-hidden="true" />
+                  <Plus size={12} aria-hidden="true" />
                 </span>
-                Configure Variants
+                Add Variant
               </button>
             </div>
           </div>
@@ -121,34 +101,13 @@ export default function ProductListingDetails({ variants, setVariants, sizes, se
             </div>
           )}
           <div className="max-w-[720px] space-y-4 sm:ml-9">
-            <PreOrderSwitch initialStart={existing?.preorder_start_date} initialEnd={existing?.preorder_end_date} />
-            <ListingSwitch id="org-exclusive" label="Org-Exclusive" defaultChecked={existing?.is_member_exclusive}>
+            <PreOrderSwitch initialStart={existing?.preorder_start_date} initialEnd={existing?.preorder_end_date} isNewProduct={!existing} />
+            <ListingSwitch id="org-exclusive" label="Org-Exclusive" defaultChecked={existing?.is_for_members_only}>
               Make the product available to organization members only.
             </ListingSwitch>
           </div>
         </div>
-        {configuring && (
-          <VariantConfigurationDialog
-            sizes={hasVariants ? sizes : []}
-            colors={[...new Set(variants.filter((row) => !row.label).map(({ color }) => color).filter(Boolean))]}
-            onComplete={applyConfiguration}
-            onClose={() => setConfiguring(false)}
-          />
-        )}
       </section>
-      <section id="pickup-information" aria-labelledby="pickup-information-heading" className={productCardClass}>
-        <h2 id="pickup-information-heading" className={productHeadingClass}>Pickup Information</h2>
-        <div className="mt-4 space-y-5">
-          {pickupFields.map(({ id, ...field }) => (
-            <ListingInput key={id} id={id} {...field} required={!existing && field.required} defaultValue={
-              id === "contact-person" ? existing?.pickup_contact_person ?? "" :
-              id === "contact-email" ? existing?.pickup_contact_email ?? "" :
-              id === "contact-number" ? existing?.pickup_contact_number ?? "" : existing?.pickup_social_url ?? ""
-            } />
-          ))}
-        </div>
-      </section>
-    </>
   );
 }
 
@@ -167,9 +126,15 @@ function ListingInput({ id, label, required, disabled, currency, rowClassName = 
   );
 }
 
-function PreOrderSwitch({ initialStart, initialEnd }: { initialStart?: string | null; initialEnd?: string | null }) {
+function PreOrderSwitch({ initialStart, initialEnd, isNewProduct }: {
+  initialStart?: string | null;
+  initialEnd?: string | null;
+  isNewProduct: boolean;
+}) {
   const [startDate, setStartDate] = useState(initialStart ?? "");
   const [endDate, setEndDate] = useState(initialEnd ?? "");
+  const minStartDate = isNewProduct ? manilaToday() : undefined;
+  const minEndDate = startDate > (minStartDate ?? "") ? startDate : minStartDate;
 
   return (
     <ListingSwitch
@@ -178,8 +143,8 @@ function PreOrderSwitch({ initialStart, initialEnd }: { initialStart?: string | 
       defaultChecked={Boolean(initialStart && initialEnd)}
       details={
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-          <PreOrderDateField label="Starts from" name="pre-order-start" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
-          <PreOrderDateField label="until" name="pre-order-end" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} />
+          <PreOrderDateField label="Starts from" name="pre-order-start" value={startDate} min={minStartDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
+          <PreOrderDateField label="until" name="pre-order-end" value={endDate} min={minEndDate} onChange={(event) => setEndDate(event.target.value)} />
         </div>
       }
     >
@@ -240,15 +205,18 @@ function ListingSwitch({ id, label, children, details, defaultChecked = false }:
   );
 }
 
-function VariantRow({ variant, sizes, onChange, onRemove }: {
+function VariantRow({ variant, onChange, onRemove }: {
   variant: VariantFields;
-  sizes: string[];
   onChange: (change: Partial<VariantFields>) => void;
   onRemove: () => void;
 }) {
-  const { color, image, price, stock } = variant;
-  const colorLabel = variant.label || getVariantColorLabel(color);
-  const variantLabel = colorLabel ? `${colorLabel} variant` : "Variant";
+  const { name, image, price, sizes, stock } = variant;
+  const variantLabel = name.trim() || "Variant";
+  const availableSizes = PRODUCT_SIZES.filter((size) => !sizes.includes(size));
+  const totalStock = countStock(variant);
+  const [pendingRemoval, setPendingRemoval] = useState<ProductSize | "variant" | null>(null);
+  const closeConfirmation = useCallback(() => setPendingRemoval(null), []);
+
   return (
     <tr>
       <td className="px-3 py-3">
@@ -265,7 +233,9 @@ function VariantRow({ variant, sizes, onChange, onRemove }: {
           onRemove={() => onChange({ image: null, savedImage: null })}
         />
       </td>
-      <th scope="row" className="break-words px-3 py-3 text-left font-bold text-[#005B46]">{colorLabel || "No color"}</th>
+      <td className="px-3 py-3">
+        <input aria-label="Variant name" type="text" value={name} placeholder="Variant name" onChange={(event) => onChange({ name: event.target.value })} className={variantInputClass} />
+      </td>
       <td className="px-3 py-3">
         <div className="relative max-w-[144px]">
           <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[#626963]">₱</span>
@@ -273,35 +243,87 @@ function VariantRow({ variant, sizes, onChange, onRemove }: {
         </div>
       </td>
       <td className="px-2 py-3">
-        <div className="flex flex-wrap gap-1.5">
-          {sizes.map((size) => {
-            const sizeKey = size.toLowerCase();
-            return (
-              <label key={sizeKey} className="inline-flex h-9 max-w-full items-center gap-1 rounded-[5px] border border-[#C9D6CE] px-1">
-                {size && <span title={size} className="min-w-0 truncate rounded-[4px] bg-[#B8D6CE] px-1 py-0.5 font-bold text-[#084C3E]">{getVariantSizeLabel(size)}</span>}
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3">
+          {stockSizes(variant).map((size) => (
+              <div key={size} className="group/size relative inline-flex h-9 max-w-full items-center gap-1 rounded-[5px] border border-[#C9D6CE] px-1.5">
+                <span className="shrink-0 rounded-[4px] bg-[#B8D6CE] px-1.5 py-0.5 font-bold text-[#084C3E]">{size || "One size"}</span>
                 <input
-                  aria-label={size ? `${colorLabel || "Variant"} size ${size} stock` : `${colorLabel || "Variant"} stock`}
+                  aria-label={size ? `${variantLabel} size ${size} stock` : `${variantLabel} stock`}
                   name="variantStock"
                   type="number"
                   min="0"
                   step="1"
                   required
                   placeholder="0"
-                  value={stock.get(sizeKey) ?? ""}
-                  onChange={(event) => onChange({ stock: new Map(stock).set(sizeKey, event.target.value) })}
+                  value={stock.get(size) ?? ""}
+                  onChange={(event) => onChange({ stock: new Map(stock).set(size, event.target.value) })}
                   className="h-5 w-10 shrink-0 rounded-[4px] border border-[#C9D6CE] bg-white px-1 text-center text-[#1E3A2C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58] [appearance:textfield] [&::-webkit-inner-spin-button]:hidden [&::-webkit-outer-spin-button]:hidden"
                 />
                 <span aria-hidden="true" className="text-[10px] text-[#677182]">pcs</span>
-              </label>
-            );
-          })}
+                {size && (
+                  <button
+                    type="button"
+                    aria-label={`Remove size ${size} from ${variantLabel}`}
+                    onClick={() => setPendingRemoval(size)}
+                    className="absolute -right-1.5 -top-2.5 flex size-5 items-center justify-center rounded-full border border-[#C9D6CE] bg-white text-[#005B46] hover:bg-[#FCE9E8] hover:text-[#B42318] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58] [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/size:pointer-events-auto [@media(hover:hover)]:group-hover/size:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+          ))}
+          {availableSizes.length > 0 && (
+            <div className="shrink-0">
+              <DropdownMenu.Root modal={false}>
+                <DropdownMenu.Trigger
+                  aria-label={`Add size to ${variantLabel}`}
+                  title="Add size"
+                  className="flex size-7 items-center justify-center rounded-full border border-dashed border-[#008A58] text-[#00956D] hover:bg-[#F3FBF7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008A58] data-[state=open]:bg-[#F3FBF7]"
+                >
+                  <Plus size={17} aria-hidden="true" />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="start"
+                    sideOffset={4}
+                    className={`${dropdownPanelClass} max-h-[min(16rem,var(--radix-dropdown-menu-content-available-height))] min-w-[5.5rem]`}
+                  >
+                    {availableSizes.map((size) => (
+                      <DropdownMenu.Item
+                        key={size}
+                        onSelect={() => onChange({ sizes: PRODUCT_SIZES.filter((option) => option === size || sizes.includes(option)) })}
+                        className={`${dropdownRowClass} ${dropdownDividerClass} outline-none data-[highlighted]:bg-[#F3FFF6]`}
+                      >
+                        {size}
+                      </DropdownMenu.Item>
+                    ))}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </div>
+          )}
         </div>
       </td>
-      <td className="px-3 py-3 text-center tabular-nums text-[#005B46]">{countStock(variant, sizes)}</td>
+      <td className="px-3 py-3 text-center tabular-nums text-[#005B46]">{totalStock}</td>
       <td className="px-3 py-3 text-center">
-        <button type="button" aria-label={colorLabel ? `Remove ${variantLabel}` : "Remove variant"} onClick={onRemove} className="inline-flex size-9 items-center justify-center rounded text-[#737973] hover:bg-[#F4F7F8] hover:text-[#B42318] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58]">
+        <button type="button" aria-label={name.trim() ? `Remove variant ${variantLabel}` : "Remove variant"} onClick={() => setPendingRemoval("variant")} className="inline-flex size-9 items-center justify-center rounded text-[#737973] hover:bg-[#F4F7F8] hover:text-[#B42318] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58]">
           <Trash2 size={18} aria-hidden="true" />
         </button>
+        {pendingRemoval && createPortal(
+          <ConfirmModal
+            {...(pendingRemoval === "variant"
+              ? { mode: "delete-variant", sizes, stock: totalStock }
+              : { mode: "delete-size", size: pendingRemoval, stock: Number(stock.get(pendingRemoval)) || 0 })}
+            variantName={variantLabel}
+            onCancel={closeConfirmation}
+            onConfirm={() => {
+              closeConfirmation();
+              if (pendingRemoval === "variant") onRemove();
+              else onChange({ sizes: sizes.filter((size) => size !== pendingRemoval) });
+            }}
+          />,
+          document.body,
+        )}
       </td>
     </tr>
   );

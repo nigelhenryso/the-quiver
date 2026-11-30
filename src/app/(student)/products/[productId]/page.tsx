@@ -30,18 +30,36 @@ async function Product({ params }: { params: Params }) {
 
   return (
     <>
-      <title>{`${product.name} | The Quiver`}</title>
+      <title>{`${product.name}`}</title>
       <ProductOverview product={product} initialCartCount={cartCount} />
 
-      <section aria-labelledby="description-heading" className="mt-12 max-w-2xl font-body text-[#2F4531]">
-        <h2 id="description-heading" className="font-heading text-xl">Description</h2>
-        <p className="mt-2 whitespace-pre-line text-sm [overflow-wrap:anywhere]">
-          {product.description?.trim() || "No description yet."}
-        </p>
-      </section>
+      <div className="font-body text-[#2F4531] lg:w-[737.5px]">
+        <section aria-labelledby="description-heading" className="mt-[32px]">
+          <h2 id="description-heading" className="pl-2 font-heading text-[19px] leading-[26.5px] lg:text-[24px]">Description</h2>
+          <div className="mt-[12.5px] min-h-[156px] rounded-[5px] bg-[#B9D9A8] px-[20px] pb-10 pt-[32.5px] lg:ml-[1px] lg:min-h-[243px] lg:w-[727px]">
+            <p className="whitespace-pre-line text-[12px] [overflow-wrap:anywhere] lg:text-[15px]">
+              {product.description?.trim() || "No description yet."}
+            </p>
+          </div>
+        </section>
 
-      <div className="mt-12 max-w-2xl pb-24">
-        <ProductReviews reviews={product.reviews} />
+        {product.isShirt && (
+          <section aria-labelledby="size-chart-heading" className="mt-[32px]">
+            <h2 id="size-chart-heading" className="pl-[3.5px] font-heading text-[19px] leading-[26.5px] lg:text-[24px]">Size Chart</h2>
+            <div className="mt-[12.5px] grid min-h-[156px] place-items-center overflow-hidden rounded-[5px] bg-[#B9D9A8] lg:min-h-[243px] lg:w-[727px]">
+              {product.sizeChartUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                <img src={product.sizeChartUrl} alt={`${product.name} size chart`} className="max-h-[360px] w-full object-contain" />
+              ) : (
+                <p className="text-[12px] text-[#69856C]">No size chart provided.</p>
+              )}
+            </div>
+          </section>
+        )}
+
+        <div className="mt-[32px] pb-[108px] lg:pb-[205px]">
+          <ProductReviews reviews={product.reviews} />
+        </div>
       </div>
     </>
   );
@@ -65,8 +83,9 @@ function ProductSkeleton() {
 
 export default function ProductPage({ params }: { params: Params }) {
   return (
-    <main className="min-h-screen bg-gradient-to-b from-[#FDFFFC] to-[#EBFFE0]">
-      <div className="mx-auto w-full max-w-[920px] px-5 py-10 sm:px-8">
+    <main className="min-h-screen bg-gradient-to-b from-white to-[#E4FFCB]">
+      {/* Figma: Student - ORDER Product Details Page (content starts 196px in, 1434px wide) */}
+      <div className="mx-auto w-full max-w-[917px] px-5 pt-10 lg:pl-0 lg:pr-[56.5px] lg:pt-[66px]">
         <Suspense fallback={<ProductSkeleton />}>
           <Product params={params} />
         </Suspense>

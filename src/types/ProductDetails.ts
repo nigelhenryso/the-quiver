@@ -1,7 +1,8 @@
 export type ProductMedia = { kind: "image" | "video"; url: string };
+export const ONE_SIZE_OPTION_ID = "size:one-size";
 
 export type ProductOptionGroup = {
-  key: string; // variant_type_id, or "other" for options without a type
+  key: string; // "size" or "variant"
   name: string;
   options: { id: string; name: string }[];
 };
@@ -32,6 +33,14 @@ export type ProductDetails = {
   price: number;
   description: string | null;
   isPreOrder: boolean;
+  productLine: string | null;
+  sizeChartUrl: string | null;
+  /** Category name, ex: "Shirts". */
+  category: string | null;
+  /** Shirt-category products show a size chart. */
+  isShirt: boolean;
+  /** Pre-order window; set for pre-order products. `open` = today (Manila) is within it. */
+  preOrder: { startDate: string | null; endDate: string | null; open: boolean } | null;
   organization: { id: string; name: string; acronym: string | null };
   media: ProductMedia[];
   optionGroups: ProductOptionGroup[];

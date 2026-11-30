@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown } from "lucide-react";
 import { calSans, lato } from "@/src/styles/fonts";
-import type { Tag } from "@/src/types/Tag";
+import type { Category } from "@/src/types/Category";
 import { supabase } from "@/src/lib/supabase/client";
 import { saveInventoryProduct } from "@/src/actions/inventoryActions";
 import { prepareProduct, removeProductUploads, type PreparedProductSave, type SavedMedia, type VariantFields } from "@/src/services/createProduct";
@@ -22,13 +22,12 @@ const OTHER_CATEGORY = "other";
 const sections = [
   { id: "basic-information", label: "Basic Information" },
   { id: "sales-information", label: "Sales Information" },
-  { id: "pickup-information", label: "Pickup Information" },
 ] as const;
 
 
 // video rules from the design: MP4, max 30 MB, 10-60s, not bigger than 1280x1280
 const VIDEO_MAX_BYTES = 30 * 1024 * 1024;
-const VIDEO_MIN_SECONDS = 10;
+const VIDEO_MIN_SECONDS = 5;
 const VIDEO_MAX_SECONDS = 60;
 const VIDEO_MAX_SIZE_PX = 1280;
 
@@ -48,7 +47,7 @@ function checkVideo(file: File): Promise<string | null> {
     video.preload = "metadata";
     video.onloadedmetadata = () => {
       if (video.duration < VIDEO_MIN_SECONDS || video.duration > VIDEO_MAX_SECONDS) {
-        done("Video must be 10 to 60 seconds long.");
+        done("Video must be 5 to 60 seconds long.");
       } else if (video.videoWidth > VIDEO_MAX_SIZE_PX || video.videoHeight > VIDEO_MAX_SIZE_PX) {
         done("Video resolution should not exceed 1280x1280px.");
       } else {
@@ -62,13 +61,12 @@ function checkVideo(file: File): Promise<string | null> {
 
 const fieldClass = `${lato.className} w-full rounded-[4px] border border-[#C9D6CE] bg-white px-3 text-[13px] text-[#1E3A2C] outline-none placeholder:text-[#8A9690] focus:border-[#008A58] focus:ring-1 focus:ring-[#008A58]`;
 
-export default function AddProductForm({ tags, showListingDetails = false, existing }: { tags: Tag[]; showListingDetails?: boolean; existing?: EditableProduct }) {
+export default function AddProductForm({ categories, showListingDetails = false, existing }: { categories: Category[]; showListingDetails?: boolean; existing?: EditableProduct }) {
   const router = useRouter();
   const [images, setImages] = useState<(File | SavedMedia | null)[]>(() => IMAGE_CAPTIONS.map((_, index) => existing?.images[index] ?? null));
   const [video, setVideo] = useState<File | SavedMedia | null>(existing?.video ?? null);
   const [mediaError, setMediaError] = useState("");
-  const [tagId, setTagId] = useState(existing?.tagId ?? "");
-  const [customCategory, setCustomCategory] = useState("");
+  const [categoryId, setCategoryId] = useState(existing?.category_id ?? "");
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [activeSection, setActiveSection] = useState<string>(sections[0].id);
@@ -77,7 +75,6 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
   const [variants, setVariants] = useState<VariantFields[]>(() => existing?.variants.map((row) => ({
     ...row, image: null, stock: new Map(Object.entries(row.stock)),
   })) ?? []);
-  const [sizes, setSizes] = useState<string[]>(existing?.sizes ?? []);
   const [saving, setSaving] = useState(false);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
   const savingRef = useRef(false);
@@ -89,12 +86,12 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
   const [checkingVideo, setCheckingVideo] = useState(false);
   const inputClass = showListingDetails ? `${productInputStyle} w-full` : fieldClass;
   const fieldWidth = showListingDetails ? basicInformationFieldWidth : "";
-  const categoryOptions = tags
-    .filter((tag) => !showListingDetails || tag.name.trim().toLowerCase() !== OTHER_CATEGORY)
-    .map((tag) => ({ value: tag.tag_id, label: tag.name }));
-  if (showListingDetails) categoryOptions.push({ value: OTHER_CATEGORY, label: "Other" });
-  const selectedCategory = categoryOptions.find((option) => option.value === tagId);
-  const isCustomCategory = showListingDetails && tagId === OTHER_CATEGORY;
+  const otherCategory = categories.find((category) => category.name.trim().toLowerCase() === OTHER_CATEGORY);
+  const categoryOptions = categories
+    .filter((category) => !showListingDetails || category !== otherCategory)
+    .map((category) => ({ value: category.category_id, label: category.name }));
+  if (showListingDetails) categoryOptions.push({ value: otherCategory?.category_id ?? OTHER_CATEGORY, label: "Other" });
+  const selectedCategory = categoryOptions.find((option) => option.value === categoryId);
 
   useEffect(() => {
     const bar = actionBar.current;
@@ -118,7 +115,7 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
     if (!showListingDetails) return;
     const updateProgress = () => {
       if (window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
-        setActiveSection(sections[2].id);
+        setActiveSection(sections[sections.length - 1].id);
         return;
       }
       const current = [...sections].reverse().find(({ id }) => {
@@ -175,7 +172,7 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
       coverGroup.current?.querySelector("button")?.focus();
       return;
     }
-    if (!selectedCategory && (!existing || existing.tagId !== tagId)) {
+    if (!selectedCategory && (!existing || (existing.category_id ?? "") !== categoryId)) {
       setNotice("A product category is required before continuing.");
       categoryTrigger.current?.focus();
       return;
@@ -196,13 +193,12 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
         pendingProduct.current = await prepareProduct(supabase, {
           name,
           description,
-          tagId: isCustomCategory ? null : tagId || null,
-          categoryName: isCustomCategory ? customCategory.trim() : null,
+          categoryId: categoryId === OTHER_CATEGORY ? null : categoryId || null,
+          categoryName: categoryId === OTHER_CATEGORY ? "Other" : null,
           images: images.filter((image): image is File | SavedMedia => image !== null),
           video,
           published,
           variants,
-          sizes,
           form: formData,
           edit: existing?.identity,
         });
@@ -283,7 +279,7 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
             <div className={`${lato.className} pt-3 text-[12px] leading-relaxed text-[#6B7770] ${showListingDetails ? "sm:self-center sm:pt-0" : ""}`}>
               <ol className="list-inside list-decimal">
                 <li>Size: Max 30 MB, resolution should not exceed 1280x1280px</li>
-                <li>Duration: 10-60s</li>
+                <li>Duration: 5-60s</li>
                 <li>Format: MP4</li>
               </ol>
               {/* shows when the picked file breaks one of the rules above */}
@@ -296,7 +292,7 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
           </div>
         </Row>
 
-        <Row label={showListingDetails ? "Product Category" : "*Product Category"} htmlFor="product-category" required={showListingDetails && (!existing || Boolean(existing.tagId))} center>
+        <Row label={showListingDetails ? "Product Category" : "*Product Category"} htmlFor="product-category" required={showListingDetails && (!existing || Boolean(existing.category_id))} center>
           <div className={fieldWidth}>
             <DropdownMenu.Root modal={false}>
               <DropdownMenu.Trigger
@@ -318,9 +314,9 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
                   className="z-[60] max-h-[min(6.75rem,var(--radix-dropdown-menu-content-available-height))] w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto overscroll-contain rounded-[6px] bg-white font-body text-[13px] text-[#1E3A2C] shadow-md ring-1 ring-[#C9D6CE]"
                 >
                   <DropdownMenu.RadioGroup
-                    value={tagId}
+                    value={categoryId}
                     onValueChange={(value) => {
-                      setTagId(value);
+                      setCategoryId(value);
                       setNotice("");
                     }}
                   >
@@ -341,21 +337,6 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            {isCustomCategory && (
-              <label className="mt-2 block space-y-1 font-body text-[13px] text-[#626963]">
-                <span>Category Name</span>
-                <input
-                  type="text"
-                  name="custom-category"
-                  value={customCategory}
-                  onChange={(event) => setCustomCategory(event.target.value)}
-                  required
-                  pattern={".*\\S.*"}
-                  placeholder="Enter category name"
-                  className={inputClass}
-                />
-              </label>
-            )}
           </div>
         </Row>
 
@@ -427,7 +408,7 @@ export default function AddProductForm({ tags, showListingDetails = false, exist
       </aside>
       <fieldset disabled={saving || saveUnconfirmed} className={productFormSectionsClass}>
         {basicInformation}
-        <ProductListingDetails variants={variants} setVariants={setVariants} sizes={sizes} setSizes={setSizes} existing={existing} />
+        <ProductListingDetails variants={variants} setVariants={setVariants} existing={existing} />
       </fieldset>
       <div ref={actionBar} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#D9E1EB] bg-white shadow-[0_-2px_6px_rgba(0,0,0,0.08)]">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-2 gap-y-2 px-6 py-3 font-body sm:gap-x-3 lg:px-10">

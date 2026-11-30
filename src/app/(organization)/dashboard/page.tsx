@@ -44,14 +44,14 @@ async function DashboardContent() {
 
   return (
     <>
-      <h1 className="font-heading text-[32px] text-[#199E72] sm:text-[36px]">{dashboard.orgName}&apos;s Dashboard</h1>
+      <h1 className="font-heading text-[32px] text-[#004D31] sm:text-[36px]">{dashboard.orgName}&apos;s Dashboard</h1>
       <p className="font-body mt-1 text-[12.5px] text-[#8DBBA6]">View data analytics from your sales and orders.</p>
 
       <div className="mt-8">
         <QuickView
           stats={dashboard.stats}
           salesByPeriod={dashboard.salesByPeriod}
-          completionByMonth={dashboard.completionByMonth}
+          completionByPeriod={dashboard.completionByPeriod}
         />
       </div>
 

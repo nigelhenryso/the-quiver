@@ -4,17 +4,18 @@ import type { Organization } from "@/src/types/Organization";
 import type { OrganizationImage } from "@/src/types/OrganizationImage";
 import type { Product } from "@/src/types/Product";
 import type { ProductImage } from "@/src/types/ProductImage";
-import type { ProductVariantCombination } from "@/src/types/ProductVariantCombination";
+import type { ProductVariant } from "@/src/types/ProductVariant";
 import type { HomeOrgProducts } from "@/src/types/StudentDashboard";
+import { isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { resolveProductMedia } from "./productMedia";
 
 const ORGANIZATION_LIMIT = 3;
 const PRODUCTS_PER_ORGANIZATION = 20;
 
-type ProductRow = Pick<Product, "product_id" | "name" | "price"> & {
+type ProductRow = Pick<Product, "product_id" | "name" | "price" | "preorder_start_date" | "preorder_end_date"> & {
   has_catalog_preorder: boolean;
   ProductImage: Pick<ProductImage, "image_url">[];
-  ProductVariantCombination: Pick<ProductVariantCombination, "image_url">[];
+  ProductVariant: Pick<ProductVariant, "image_url">[];
 };
 
 type OrganizationRow = Pick<Organization, "organization_id" | "name" | "acronym"> & {
@@ -84,13 +85,15 @@ async function getOrganizationProducts(
       organization_id, name, acronym,
       OrganizationImage (image_url),
       ${productRelation} (
-        product_id, name, price, has_catalog_preorder,
+        product_id, name, price, has_catalog_preorder, preorder_start_date, preorder_end_date,
         ProductImage (image_url),
-        ProductVariantCombination (image_url)
+        ProductVariant (image_url)
       ),
       ${affiliationSelection}
     `)
     .eq("Product.is_active", true)
+    // Pre-orders stay hidden until their start date (Manila).
+    .or(`preorder_start_date.is.null,preorder_start_date.lte.${manilaToday()}`, { referencedTable: "Product" })
     .eq(`${STUDENT_AFFILIATION_TABLE}.student_id`, scope.studentId)
     .order("name")
     .order("organization_id")
@@ -102,17 +105,17 @@ async function getOrganizationProducts(
     .order("position", { referencedTable: "Product.ProductImage", nullsFirst: false })
     .order("product_image_id", { referencedTable: "Product.ProductImage" })
     .limit(1, { referencedTable: "Product.ProductImage" })
-    .not("Product.ProductVariantCombination.image_url", "is", null)
-    .neq("Product.ProductVariantCombination.image_url", "")
-    .order("combination_id", { referencedTable: "Product.ProductVariantCombination" })
-    .limit(1, { referencedTable: "Product.ProductVariantCombination" });
+    .not("Product.ProductVariant.image_url", "is", null)
+    .neq("Product.ProductVariant.image_url", "")
+    .order("variant_id", { referencedTable: "Product.ProductVariant" })
+    .limit(1, { referencedTable: "Product.ProductVariant" });
 
   if (!onlyJoined) query.is(STUDENT_AFFILIATION_TABLE, null);
   if (scope.kind === "preOrders") {
     query.eq("Product.has_catalog_preorder", true).limit(scope.limit);
   }
   if (scope.kind === "explore") {
-    query.eq("Product.is_member_exclusive", false).limit(ORGANIZATION_LIMIT);
+    query.eq("Product.is_for_members_only", false).limit(ORGANIZATION_LIMIT);
   }
 
   const { data, error } = await query.overrideTypes<OrganizationRow[], { merge: false }>();
@@ -124,7 +127,7 @@ async function getOrganizationProducts(
 }
 
 function productImageReferences(product: ProductRow) {
-  return [product.ProductImage[0]?.image_url || null, product.ProductVariantCombination[0]?.image_url || null] as const;
+  return [product.ProductImage[0]?.image_url || null, product.ProductVariant[0]?.image_url || null] as const;
 }
 
 async function toOrgProductRows(
@@ -136,6 +139,7 @@ async function toOrgProductRows(
     organizations.flatMap(({ Product }) => Product.flatMap(productImageReferences)),
   );
 
+  const today = manilaToday();
   return organizations.map((org) => ({
     id: org.organization_id,
     orgName: org.name,
@@ -149,6 +153,7 @@ async function toOrgProductRows(
         price: Number(product.price),
         imgDir: resolveImage(cover) ?? resolveImage(variant),
         isPreOrder: product.has_catalog_preorder,
+        isPreOrderOpen: isPreOrderOpen(product, today),
       };
     }),
   }));

@@ -7,7 +7,7 @@ import { Button } from '../Button';
 import { ArrowRight, LockKeyHole } from '../logos';
 import { supabase } from '@/src/lib/supabase/client';
 import { COLLEGES, completeProfileSchema, toFieldErrors, type CompleteProfileInput } from '@/src/lib/zodSchemas/authSchema';
-import { createStudentProfile } from '@/src/services/authService';
+import { createStudentProfile, isDlsuIdTaken } from '@/src/services/authService';
 
 interface CompleteYourProfileModalProps {
   isOpen: boolean;
@@ -23,7 +23,7 @@ const EMPTY_FORM: CompleteProfileInput = {
   idNumber: '',
   college: '',
   contactNo: '',
-  birthday: '',
+  personalEmail: '',
 };
 
 const fieldProps = {
@@ -111,6 +111,19 @@ export default function CompleteYourProfileModal({
     }
 
     setSubmitting(true);
+    const { taken, error: idCheckError } = await isDlsuIdTaken(result.data.idNumber);
+    if (idCheckError) {
+      setSubmitting(false);
+      console.error('[CompleteYourProfile] ID check failed:', idCheckError);
+      setFormError(`Could not verify your ID number (${idCheckError.message}). Please try again.`);
+      return;
+    }
+    if (taken) {
+      setSubmitting(false);
+      setErrors((prev) => ({ ...prev, idNumber: 'This ID number is already registered.' }));
+      return;
+    }
+
     const { error } = await createStudentProfile(userId, email, result.data);
     setSubmitting(false);
 
@@ -256,6 +269,7 @@ export default function CompleteYourProfileModal({
                 autoComplete="tel"
                 borderColor={borderFor('contactNo')}
                 value={formData.contactNo}
+                required={true}
                 onChange={(v) => updateField('contactNo', v.replace(/[^\d+\s-]/g, '').slice(0, 16))}
               />
               <FieldError message={errors.contactNo} />
@@ -263,15 +277,17 @@ export default function CompleteYourProfileModal({
             <div className="flex w-1/2 flex-col">
               <InputField
                 {...fieldProps}
-                placeholder="YYYY-MM-DD"
-                inputType="date"
-                inputName="Birthday"
-                autoComplete="bday"
-                borderColor={borderFor('birthday')}
-                value={formData.birthday}
-                onChange={(v) => updateField('birthday', v)}
+                placeholder="you@example.com"
+                inputType="email"
+                inputName="Personal Email"
+                info="Your personal email is extra contact info. Organizations may use it, along with your contact number and DLSU email, to reach you about your orders."
+                autoComplete="email"
+                borderColor={borderFor('personalEmail')}
+                value={formData.personalEmail}
+                required={true}
+                onChange={(v) => updateField('personalEmail', v)}
               />
-              <FieldError message={errors.birthday} />
+              <FieldError message={errors.personalEmail} />
             </div>
           </div>
 
