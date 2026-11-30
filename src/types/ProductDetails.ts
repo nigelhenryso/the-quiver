@@ -1,4 +1,5 @@
 export type ProductMedia = { kind: "image" | "video"; url: string };
+export const ONE_SIZE_OPTION_ID = "size:one-size";
 
 export type ProductOptionGroup = {
   key: string; // "size" or "variant"

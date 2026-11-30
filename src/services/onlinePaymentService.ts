@@ -81,6 +81,12 @@ const FAILED_STATUSES = new Set(["PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_C
 export const CHECKOUT_EXPIRY = "60 minutes";
 
 /**
+ * Statuses that close the Maya checkout itself (ex: the student pressed "Back to Merchant" → PAYMENT_CANCELLED),
+ * so it can't be paid anymore. A PAYMENT_FAILED card attempt may still be retried on the same checkout page.
+ */
+const CHECKOUT_CLOSED_STATUSES = new Set(["PAYMENT_CANCELLED", "PAYMENT_EXPIRED"]);
+
+/**
  * Flags an order as paid online (with its Maya checkout id, or "pending" before Checkout is created),
  * so it can be undone if the payment fails. Face-to-face orders are never flagged and can't be undone.
  */
@@ -95,18 +101,21 @@ export async function markOnlineOrder(supabase: SupabaseClient, orderId: string,
 
 /**
  * Undoes an unpaid online order: stock goes back, the items return to the student's cart and the order is
- * deleted. Paid, face-to-face and already-processed orders are left alone. `minCheckoutAge` (a Postgres
- * interval) refuses while the latest Maya checkout could still be paid; pass null only when Checkout never opened.
+ * deleted. Paid, face-to-face and already-processed orders are left alone. The RPC refuses while the latest
+ * Maya checkout could still be paid: it must be `minCheckoutAge` old (a Postgres interval), or `checkoutClosed`
+ * (Maya says it was cancelled/expired) with only one checkout ever opened. Pass a null age only when Checkout never opened.
  */
 export async function cancelFailedOnlineOrder(
   supabase: SupabaseClient,
   orderId: string,
   minCheckoutAge: string | null = CHECKOUT_EXPIRY,
+  checkoutClosed = false,
 ): Promise<boolean> {
   const { data, error } = await supabase.rpc("cancel_unpaid_online_order", {
     p_token: process.env.PAYMENT_SERVER_TOKEN,
     p_order_id: orderId,
     p_min_checkout_age: minCheckoutAge,
+    p_checkout_closed: checkoutClosed,
   });
   if (error) {
     console.error("Could not cancel failed online order", { orderId, error });
@@ -124,10 +133,12 @@ export async function recordMayaPaymentIfPaid(supabase: SupabaseClient, orderId:
     const payments = await getMayaPayments(orderId);
     const paid = payments.find((payment) => payment.status === "PAYMENT_SUCCESS");
     if (!paid) {
-      // Nothing in progress with Maya → give the stock back, but only once the checkout has expired
-      // (the RPC checks its age), so a payment can't land on an order that's already gone.
+      // Nothing in progress with Maya → give the stock back. Right away if Maya says the checkout was cancelled
+      // or expired (ex: "Back to Merchant"); otherwise once the checkout has expired. The RPC enforces both,
+      // so a payment can't land on an order that's already gone.
       if (payments.every((payment) => FAILED_STATUSES.has(payment.status))) {
-        if (await cancelFailedOnlineOrder(supabase, orderId)) return { status: "cancelled" };
+        const checkoutClosed = payments.some((payment) => CHECKOUT_CLOSED_STATUSES.has(payment.status));
+        if (await cancelFailedOnlineOrder(supabase, orderId, CHECKOUT_EXPIRY, checkoutClosed)) return { status: "cancelled" };
       }
       return { status: "unpaid" };
     }

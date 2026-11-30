@@ -67,7 +67,6 @@ export default function AddProductForm({ categories, showListingDetails = false,
   const [video, setVideo] = useState<File | SavedMedia | null>(existing?.video ?? null);
   const [mediaError, setMediaError] = useState("");
   const [categoryId, setCategoryId] = useState(existing?.category_id ?? "");
-  const [customCategory, setCustomCategory] = useState("");
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [activeSection, setActiveSection] = useState<string>(sections[0].id);
@@ -76,7 +75,6 @@ export default function AddProductForm({ categories, showListingDetails = false,
   const [variants, setVariants] = useState<VariantFields[]>(() => existing?.variants.map((row) => ({
     ...row, image: null, stock: new Map(Object.entries(row.stock)),
   })) ?? []);
-  const [sizes, setSizes] = useState<string[]>(existing?.sizes ?? []);
   const [saving, setSaving] = useState(false);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
   const savingRef = useRef(false);
@@ -88,12 +86,12 @@ export default function AddProductForm({ categories, showListingDetails = false,
   const [checkingVideo, setCheckingVideo] = useState(false);
   const inputClass = showListingDetails ? `${productInputStyle} w-full` : fieldClass;
   const fieldWidth = showListingDetails ? basicInformationFieldWidth : "";
+  const otherCategory = categories.find((category) => category.name.trim().toLowerCase() === OTHER_CATEGORY);
   const categoryOptions = categories
-    .filter((category) => !showListingDetails || category.name.trim().toLowerCase() !== OTHER_CATEGORY)
+    .filter((category) => !showListingDetails || category !== otherCategory)
     .map((category) => ({ value: category.category_id, label: category.name }));
-  if (showListingDetails) categoryOptions.push({ value: OTHER_CATEGORY, label: "Other" });
+  if (showListingDetails) categoryOptions.push({ value: otherCategory?.category_id ?? OTHER_CATEGORY, label: "Other" });
   const selectedCategory = categoryOptions.find((option) => option.value === categoryId);
-  const isCustomCategory = showListingDetails && categoryId === OTHER_CATEGORY;
 
   useEffect(() => {
     const bar = actionBar.current;
@@ -195,13 +193,12 @@ export default function AddProductForm({ categories, showListingDetails = false,
         pendingProduct.current = await prepareProduct(supabase, {
           name,
           description,
-          categoryId: isCustomCategory ? null : categoryId || null,
-          categoryName: isCustomCategory ? customCategory.trim() : null,
+          categoryId: categoryId === OTHER_CATEGORY ? null : categoryId || null,
+          categoryName: categoryId === OTHER_CATEGORY ? "Other" : null,
           images: images.filter((image): image is File | SavedMedia => image !== null),
           video,
           published,
           variants,
-          sizes,
           form: formData,
           edit: existing?.identity,
         });
@@ -340,21 +337,6 @@ export default function AddProductForm({ categories, showListingDetails = false,
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            {isCustomCategory && (
-              <label className="mt-2 block space-y-1 font-body text-[13px] text-[#626963]">
-                <span>Category Name</span>
-                <input
-                  type="text"
-                  name="custom-category"
-                  value={customCategory}
-                  onChange={(event) => setCustomCategory(event.target.value)}
-                  required
-                  pattern={".*\\S.*"}
-                  placeholder="Enter category name"
-                  className={inputClass}
-                />
-              </label>
-            )}
           </div>
         </Row>
 
@@ -426,7 +408,7 @@ export default function AddProductForm({ categories, showListingDetails = false,
       </aside>
       <fieldset disabled={saving || saveUnconfirmed} className={productFormSectionsClass}>
         {basicInformation}
-        <ProductListingDetails variants={variants} setVariants={setVariants} sizes={sizes} setSizes={setSizes} existing={existing} />
+        <ProductListingDetails variants={variants} setVariants={setVariants} existing={existing} />
       </fieldset>
       <div ref={actionBar} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#D9E1EB] bg-white shadow-[0_-2px_6px_rgba(0,0,0,0.08)]">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-2 gap-y-2 px-6 py-3 font-body sm:gap-x-3 lg:px-10">

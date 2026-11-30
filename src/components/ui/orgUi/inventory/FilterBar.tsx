@@ -43,9 +43,9 @@ type FilterBarProps = {
 
 const controlClass = `${lato.className} h-[36px] w-full rounded-[6px] border border-[#C9D6CE] bg-white px-3 text-[12px] text-[#1E3A2C] outline-none transition-all duration-200 ease-in-out hover:border-[#004D31] hover:shadow-md focus:border-[#008A58] focus:ring-1 focus:ring-[#008A58]`;
 const dropdownTriggerClass = `${controlClass} flex items-center justify-between text-left`;
-const dropdownPanelClass = "z-20 overflow-y-auto rounded-[6px] border border-[#C9D6CE] bg-white shadow-[0_4px_10px_rgba(0,0,0,0.15)]";
-const dropdownRowClass = `${lato.className} flex cursor-pointer items-center gap-2 px-3 py-2 text-[12px] text-[#1E3A2C] hover:bg-[#F3FFF6]`;
-const dropdownDividerClass = "border-b border-[#E4E9E6] last:border-b-0";
+export const dropdownPanelClass = "z-20 overflow-y-auto rounded-[6px] border border-[#C9D6CE] bg-white shadow-[0_4px_10px_rgba(0,0,0,0.15)]";
+export const dropdownRowClass = `${lato.className} flex cursor-pointer items-center gap-2 px-3 py-2 text-[12px] text-[#1E3A2C] hover:bg-[#F3FFF6]`;
+export const dropdownDividerClass = "border-b border-[#E4E9E6] last:border-b-0";
 
 // adds the value if it is not in the list yet, removes it if it is (keeps the original order)
 function toggleIn<T>(all: T[], current: T[], item: T): T[] {

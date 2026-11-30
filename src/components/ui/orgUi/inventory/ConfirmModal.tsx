@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { AlertTriangle, Info, Trash2, Upload, X } from "lucide-react";
 import { calSans, lato } from "@/src/styles/fonts";
 import { getStockStatus } from "@/src/lib/inventory";
@@ -9,13 +9,15 @@ import type { InventoryProduct } from "@/src/types/Inventory";
 export type ModalMode = "publish" | "unpublish" | "delete";
 
 type ConfirmModalProps = {
-  mode: ModalMode;
-  items: InventoryProduct[];
   onConfirm: () => void;
   onCancel: () => void;
-  saving: boolean;
-  error: string;
-};
+  saving?: boolean;
+  error?: string;
+} & (
+  | { mode: ModalMode; items: InventoryProduct[] }
+  | { mode: "delete-size"; size: string; variantName: string; stock: number }
+  | { mode: "delete-variant"; variantName: string; sizes: readonly string[]; stock: number }
+);
 
 // stock chip colors inside the dark list
 const chipColors = {
@@ -23,18 +25,32 @@ const chipColors = {
   out: "border-[#A86D54] bg-[#286448] text-[#FF7774]",
 } as const;
 
-export default function ConfirmModal({ mode, items, onConfirm, onCancel, saving, error }: ConfirmModalProps) {
+export default function ConfirmModal(props: ConfirmModalProps) {
+  const { mode, onConfirm, onCancel, saving = false, error } = props;
+  const draftRemoval = mode === "delete-size" ? "Size" : mode === "delete-variant" ? "Variant" : null;
   const isUnpublish = mode === "unpublish";
   const isDelete = mode === "delete";
-  const action = { publish: "Publish", unpublish: "Unpublish", delete: "Delete" }[mode];
+  const isDestructive = isDelete || Boolean(draftRemoval);
+  const action = isUnpublish ? "Unpublish" : isDestructive ? "Delete" : "Publish";
+  const items = props.mode === "delete-size"
+    ? [{ id: props.size, name: `Size ${props.size}`, detail: props.variantName, stock: props.stock }]
+    : props.mode === "delete-variant"
+      ? [{ id: props.variantName, name: props.variantName, detail: props.sizes.join(", ") || "One size", stock: props.stock }]
+      : props.items.map((product) => ({
+          id: product.id, name: product.name, detail: `Product ID: ${product.productId}`, stock: product.stock,
+        }));
   const count = items.length;
   const listings = count === 1 ? "Listing" : "Listings";
   const products = count === 1 ? "Product" : "Products";
+  const confirmLabel = draftRemoval ? `Delete ${draftRemoval}` : isDelete ? "Delete Product" : `${action} ${count} ${products}`;
 
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
 
   // focus the safe button first, close with Escape, stop the page behind from scrolling
   useEffect(() => {
+    const previousFocus = document.activeElement;
     cancelRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
     document.addEventListener("keydown", onKey);
@@ -43,10 +59,11 @@ export default function ConfirmModal({ mode, items, onConfirm, onCancel, saving,
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, [onCancel]);
 
-  const Icon = { publish: Upload, unpublish: AlertTriangle, delete: Trash2 }[mode];
+  const Icon = isDelete ? Trash2 : isUnpublish || draftRemoval ? AlertTriangle : Upload;
 
   return (
     <div
@@ -56,8 +73,18 @@ export default function ConfirmModal({ mode, items, onConfirm, onCancel, saving,
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="confirm-title"
-        aria-describedby="confirm-desc"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        onKeyDown={(event) => {
+          if (event.key !== "Tab") return;
+          const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+          const first = buttons[0];
+          const last = buttons[buttons.length - 1];
+          if (document.activeElement === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first)?.focus();
+          }
+        }}
         className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-[654px] flex-col overflow-hidden rounded-[16px] bg-[linear-gradient(180deg,#00B574_26%,#08B779_36%,#69D2AE_92%)] text-[#CEF3E5] shadow-[0_8px_24px_rgba(0,0,0,0.3)]"
       >
         <button
@@ -73,14 +100,18 @@ export default function ConfirmModal({ mode, items, onConfirm, onCancel, saving,
         {/* title + description */}
         <div className="px-4 pb-5 pt-9 sm:px-7 sm:pt-10">
           <h2
-            id="confirm-title"
+            id={titleId}
             className={`${calSans.className} flex items-center gap-2 text-[25px] leading-tight text-[#E2FFF3] sm:text-[32px]`}
           >
             <Icon size={32} aria-hidden className="shrink-0" />
-            {isDelete ? "Delete Product?" : `${action} ${count} ${listings}?`}
+            {isDestructive ? `${confirmLabel}?` : `${action} ${count} ${listings}?`}
           </h2>
-          <p id="confirm-desc" className={`${lato.className} mt-4 text-[14px] leading-snug sm:text-[16px]`}>
-            {isDelete
+          <p id={descriptionId} className={`${lato.className} mt-4 text-[14px] leading-snug sm:text-[16px]`}>
+            {mode === "delete-variant"
+              ? "This removes the variant, all its sizes, and their stock allotments when you save the product."
+              : mode === "delete-size"
+              ? "This removes the size and its stock allotment from the variant when you save the product."
+              : isDelete
               ? "This permanently removes the product, its image links, variants, inventory, and cart entries."
               : isUnpublish
               ? "Unpublishing immediately hides these items from the marketplace and prevents new orders, but existing pending orders and stock records remain unaffected."
@@ -106,7 +137,7 @@ export default function ConfirmModal({ mode, items, onConfirm, onCancel, saving,
                 <div className="min-w-0">
                   <p className={`${lato.className} truncate text-[16px] font-bold`}>{p.name}</p>
                   <p className={`${lato.className} mt-1 break-all text-[13px]`}>
-                    Product ID: {p.productId}
+                    {p.detail}
                   </p>
                 </div>
                 <span
@@ -118,16 +149,20 @@ export default function ConfirmModal({ mode, items, onConfirm, onCancel, saving,
             ))}
           </ul>
 
-          <p
-            className={`${lato.className} mt-2.5 flex items-center gap-1.5 rounded-[8px] border border-[#63A893] bg-[#379575] px-3 py-2.5 text-[13px] font-bold`}
-          >
-            <Info size={13} aria-hidden className="shrink-0" />
-            {isDelete
-              ? "Products with orders or preorders can be unpublished instead."
-              : isUnpublish
-              ? "You can republish these listings anytime from the Inventory Management Page."
-              : "You can unpublish these listings anytime from the Inventory Management Page."}
-          </p>
+          {mode !== "delete-variant" && (
+            <p
+              className={`${lato.className} mt-2.5 flex items-center gap-1.5 rounded-[8px] border border-[#63A893] bg-[#379575] px-3 py-2.5 text-[13px] font-bold`}
+            >
+              <Info size={13} aria-hidden className="shrink-0" />
+              {mode === "delete-size"
+                ? "You can add the size back before saving."
+                : isDelete
+                ? "Products with orders or preorders can be unpublished instead."
+                : isUnpublish
+                ? "You can republish these listings anytime from the Inventory Management Page."
+                : "You can unpublish these listings anytime from the Inventory Management Page."}
+            </p>
+          )}
         </div>
 
         {/* buttons */}
@@ -139,15 +174,15 @@ export default function ConfirmModal({ mode, items, onConfirm, onCancel, saving,
             disabled={saving}
             className={`${calSans.className} min-h-11 rounded-[10px] border border-[#004D31] bg-transparent px-4 py-2 text-[16px] text-[#004D31] transition-colors enabled:hover:bg-white/30 disabled:opacity-60 sm:min-w-[106px]`}
           >
-            {isUnpublish ? "Keep Published" : "Cancel"}
+            {draftRemoval ? `Keep ${draftRemoval}` : isUnpublish ? "Keep Published" : "Cancel"}
           </button>
           <button
             type="button"
             onClick={onConfirm}
             disabled={saving}
-            className={`${calSans.className} min-h-11 rounded-[10px] px-5 py-2 text-[16px] text-white transition-colors disabled:opacity-60 sm:min-w-[185px] ${isDelete ? "bg-[#B42318] enabled:hover:bg-[#8F1D16]" : "bg-[#008653] enabled:hover:bg-[#004D31]"}`}
+            className={`${calSans.className} min-h-11 rounded-[10px] px-5 py-2 text-[16px] text-white transition-colors disabled:opacity-60 sm:min-w-[185px] ${isDestructive ? "bg-[#B42318] enabled:hover:bg-[#8F1D16]" : "bg-[#008653] enabled:hover:bg-[#004D31]"}`}
           >
-            {saving ? (isDelete ? "Deleting…" : "Saving…") : isDelete ? "Delete Product" : `${action} ${count} ${products}`}
+            {saving ? (isDestructive ? "Deleting…" : "Saving…") : confirmLabel}
           </button>
         </div>
       </div>

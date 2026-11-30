@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PRODUCT_TABLE } from "@/src/lib/supabase/tables";
-import type { ProductSize } from "@/src/types/enums";
+import { PRODUCT_SIZES } from "@/src/types/enums";
 import type { Product } from "@/src/types/Product";
 import { DEFAULT_VARIANT_NAME, type ProductVariant } from "@/src/types/ProductVariant";
 import type { EditIdentity, ExistingCombination, SavedMedia, VariantFields } from "./createProduct";
@@ -10,8 +10,10 @@ export type EditableProduct = Product & {
   identity: EditIdentity;
   images: SavedMedia[];
   video: SavedMedia | null;
-  sizes: string[];
-  variants: (Omit<VariantFields, "image" | "stock"> & { stock: Record<string, string> })[];
+  variants: (Omit<VariantFields, "image" | "stock" | "existing"> & {
+    stock: Record<string, string>;
+    existing: NonNullable<VariantFields["existing"]>;
+  })[];
 };
 
 type Row = Product & {
@@ -20,13 +22,6 @@ type Row = Product & {
     Inventory: { stock_quantity: number } | null;
   })[];
 };
-
-// The variant dialog stores sizes by these values (see VariantConfigurationDialog).
-const FREE_SIZE = "Free Size/One Size";
-const SIZE_FORM_VALUES: Partial<Record<ProductSize, string>> = {
-  S: "Small", M: "Medium", L: "Large", XL: "Extra Large", "2XL": "Extra Extra Large",
-};
-const formSize = (size: ProductSize | null) => size ? SIZE_FORM_VALUES[size] ?? size : FREE_SIZE;
 
 export async function getEditableProduct(supabase: SupabaseClient, productId: string, organizationId: string): Promise<EditableProduct | null> {
   const { data, error } = await supabase.from(PRODUCT_TABLE).select(`
@@ -46,7 +41,6 @@ export async function getEditableProduct(supabase: SupabaseClient, productId: st
   const media = (reference: string): SavedMedia => ({ reference, url: resolve(reference) });
   const identity: EditIdentity = { id: product.product_id, version: product.updated_at, basePrice: Number(product.price) };
   const rows = new Map<string, EditableProduct["variants"][number]>();
-  const sizes = new Set<string>();
 
   const sorted = [...variants].sort((a, b) => a.variant_id.localeCompare(b.variant_id));
   for (const variant of sorted) {
@@ -61,21 +55,20 @@ export async function getEditableProduct(supabase: SupabaseClient, productId: st
       identity.base = existing;
       continue;
     }
-    const color = isDefault ? "" : variant.name;
-    const size = formSize(variant.size);
+    const name = isDefault ? "" : variant.name;
+    const sizeKey = variant.size ?? "";
     const price = String(existing.price ?? product.price);
-    // One form row per (color, price, image); its sizes become the stock columns.
-    const key = JSON.stringify([color.toLowerCase(), price, variant.image_url]);
+    // Keep a size-free variant separate from rows with a size selector.
+    const key = JSON.stringify([name.toLowerCase(), price, variant.image_url, variant.size !== null]);
     let row = rows.get(key);
-    if (!row || row.sizes?.includes(size)) {
-      row = { rowId: variant.variant_id, color, price, sizes: [], stock: {}, existing: {},
+    if (!row) {
+      row = { rowId: variant.variant_id, name, price, sizes: [], stock: {}, existing: {},
         savedImage: variant.image_url ? media(variant.image_url) : null };
-      rows.set(rows.has(key) ? variant.variant_id : key, row);
+      rows.set(key, row);
     }
-    row.sizes!.push(size);
-    row.stock = { ...row.stock, [size.toLowerCase()]: String(existing.stock) };
-    row.existing = { ...row.existing, [size.toLowerCase()]: existing };
-    sizes.add(size);
+    if (variant.size) row.sizes.push(variant.size);
+    row.stock[sizeKey] = String(existing.stock);
+    row.existing[sizeKey] = existing;
   }
 
   return {
@@ -84,7 +77,6 @@ export async function getEditableProduct(supabase: SupabaseClient, productId: st
     images: images.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity)
       || a.product_image_id.localeCompare(b.product_image_id)).map(({ image_url }) => media(image_url)),
     video: product.cover_video_path ? media(product.cover_video_path) : null,
-    sizes: [...sizes],
-    variants: [...rows.values()],
+    variants: [...rows.values()].map((row) => ({ ...row, sizes: PRODUCT_SIZES.filter((size) => row.sizes.includes(size)) })),
   };
 }
