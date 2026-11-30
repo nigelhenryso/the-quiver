@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getListingStatus, type ListingSchedule } from "@/src/lib/inventory";
+import { manilaToday } from "@/src/lib/preOrders";
 import type { InventoryProduct, InventoryVariant } from "@/src/types/Inventory";
 import { ORDER_INVENTORY_TABLE, PRODUCT_TABLE, PRODUCT_VARIANT_TABLE } from "@/src/lib/supabase/tables";
 import type { Order } from "@/src/types/Order";
@@ -8,7 +10,7 @@ import { resolveProductMedia } from "./productMedia";
 import { countsAsSale } from "@/src/lib/sales";
 import type { PaymentModeType } from "@/src/types/enums";
 
-type CatalogRow = Pick<ProductRow, "product_id" | "name" | "price" | "is_active"> & {
+type CatalogRow = Pick<ProductRow, "product_id" | "name" | "price"> & ListingSchedule & {
   Category: { name: string } | null;
   ProductImage: { image_url: string | null }[];
 };
@@ -61,7 +63,7 @@ export async function getOrgInventory(
     supabase
       .from(PRODUCT_TABLE)
       .select(`
-        product_id, name, price, is_active,
+        product_id, name, price, is_active, preorder_start_date, preorder_end_date,
         Category (name),
         ProductImage (image_url)
       `)
@@ -75,23 +77,7 @@ export async function getOrgInventory(
       .overrideTypes<CatalogRow[], { merge: false }>(),
   );
 
-  const products = new Map(catalog.map((row): [string, InventoryProduct] => [
-    row.product_id,
-    {
-      id: row.product_id,
-      productId: row.product_id,
-      name: row.name,
-      categories: row.Category?.name ? [row.Category.name] : [],
-      imageUrl: row.ProductImage[0]?.image_url ?? null,
-      price: Number(row.price),
-      stock: 0,
-      sales: 0,
-      isActive: row.is_active,
-      variants: [],
-    },
-  ]));
-
-  const productIds = [...products.keys()];
+  const productIds = catalog.map((row) => row.product_id);
   const inventoryById = new Map<string, { product: InventoryProduct; variant?: InventoryVariant }>();
   const variantsByProduct = new Map<string, VariantRow[]>();
   for (let offset = 0; offset < productIds.length; offset += ID_BATCH_SIZE) {
@@ -111,14 +97,29 @@ export async function getOrgInventory(
     }
   }
 
-  for (const [productId, variants] of variantsByProduct) {
-    const product = products.get(productId)!;
+  const today = manilaToday(now);
+  const rows: InventoryProduct[] = [];
+  for (const listing of catalog) {
+    const variants = variantsByProduct.get(listing.product_id) ?? [];
+    const totalStock = variants.reduce((total, row) => total + (row.Inventory?.stock_quantity ?? 0), 0);
+    const product: InventoryProduct = {
+      id: listing.product_id,
+      productId: listing.product_id,
+      name: listing.name,
+      categories: listing.Category?.name ? [listing.Category.name] : [],
+      imageUrl: listing.ProductImage[0]?.image_url ?? null,
+      price: Number(listing.price),
+      stock: totalStock,
+      sales: 0,
+      status: getListingStatus(listing, totalStock, today),
+      baseStockVariants: [],
+      variants: [],
+    };
     for (const row of variants) {
       const stock = row.Inventory?.stock_quantity ?? 0;
       const price = Number(row.price_override ?? product.price);
       const options = variantOptions(row);
 
-      product.stock += stock;
       let variant: InventoryVariant | undefined;
       if (options.length) {
         variant = {
@@ -132,6 +133,7 @@ export async function getOrgInventory(
         };
         product.variants.push(variant);
       } else {
+        product.baseStockVariants.push({ id: row.variant_id, sku: row.Inventory?.sku ?? null, stock });
         product.imageUrl ??= row.image_url;
         if (variants.length === 1) product.price = price;
       }
@@ -144,6 +146,7 @@ export async function getOrgInventory(
       || a.id.localeCompare(b.id),
     );
     product.imageUrl ??= product.variants.find((variant) => variant.imageUrl)?.imageUrl ?? null;
+    rows.push(product);
   }
 
   const inventoryIds = [...inventoryById.keys()];
@@ -169,7 +172,6 @@ export async function getOrgInventory(
     }
   }
 
-  const rows = [...products.values()];
   const resolveImage = await resolveProductMedia(supabase, rows.flatMap((product) =>
     [product.imageUrl, ...product.variants.map((variant) => variant.imageUrl)],
   ));

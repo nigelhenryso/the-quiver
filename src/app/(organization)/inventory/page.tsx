@@ -55,6 +55,8 @@ function InventorySkeleton() {
       <div aria-hidden="true" className="mt-6 border-t border-[#DDE5E0] pt-5">
         <div className="flex flex-wrap gap-3">
           <div className={`${pulse} h-10 w-20 rounded-full`} />
+          <div className={`${pulse} h-10 w-28 rounded-full`} />
+          <div className={`${pulse} h-10 w-28 rounded-full`} />
           <div className={`${pulse} h-10 w-24 rounded-full`} />
           <div className={`${pulse} h-10 w-36 rounded-full`} />
         </div>
