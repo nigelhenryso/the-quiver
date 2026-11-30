@@ -182,7 +182,10 @@ export default function AddProductForm({ categories, showListingDetails = false,
       form.querySelector<HTMLTextAreaElement>("#product-description")?.focus();
       return;
     }
-    const published = existing?.is_active ?? (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") !== "unpublished";
+    const submitAction = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+    const published = Boolean(existing?.is_active)
+      || submitAction === "published"
+      || (!existing && submitAction !== "unpublished");
     const formData = new FormData(form);
     savingRef.current = true;
     setSaving(true);
@@ -414,18 +417,18 @@ export default function AddProductForm({ categories, showListingDetails = false,
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-2 gap-y-2 px-6 py-3 font-body sm:gap-x-3 lg:px-10">
           <p role="status" className={notice ? "w-full text-sm text-[#004D31] lg:mr-auto lg:w-auto" : "sr-only"}>{notice}</p>
           {!saving && <Link href="/inventory" className="rounded-[6px] px-3 py-2 text-[13px] text-[#44536A] hover:bg-[#F4F7F8]">Cancel</Link>}
-          {!existing && !saveUnconfirmed && (
+          {!existing?.is_active && !saveUnconfirmed && (
             <button
               type="submit"
               value="unpublished"
               disabled={checkingVideo || saving}
               className="rounded-[6px] border border-[#C9D6CE] px-3 py-2 text-[13px] font-bold text-[#1E3A2C] hover:bg-[#F4F7F8] disabled:opacity-60"
             >
-              Save as Unpublished
+              {existing ? "Save Changes" : "Save as Unpublished"}
             </button>
           )}
           <button type="submit" value="published" disabled={checkingVideo || saving} className="rounded-[6px] bg-[#008A58] px-3 py-2 text-[13px] font-bold text-white hover:bg-[#006B44] disabled:opacity-60">
-            {saving ? "Saving…" : saveUnconfirmed ? "Retry Save" : existing ? "Save Changes" : "Save and Publish"}
+            {saving ? "Saving…" : saveUnconfirmed ? "Retry Save" : existing?.is_active ? "Save Changes" : "Save and Publish"}
           </button>
         </div>
       </div>
