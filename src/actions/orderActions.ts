@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createClient } from "@/src/lib/supabase/server";
 import { RATING_TABLE } from "@/src/lib/supabase/tables";
-import { cancelFailedOnlineOrder, markOnlineOrder, startMayaCheckout } from "@/src/services/onlinePaymentService";
+import { cancelFailedOnlineOrder, startMayaCheckout } from "@/src/services/onlinePaymentService";
 import type { PaymentChoice } from "@/src/types/StudentOrders";
 
 export type PlaceOrderResult = { ok: true; orderId: string; redirectTo: string } | { ok: false; message: string };
@@ -42,7 +42,11 @@ export async function placeOrder(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Please log in again." };
 
-  const { data: orderId, error } = await supabase.rpc("place_order", { p_cart_item_ids: cartItemIds, p_request_id: requestId });
+  const { data: orderId, error } = await supabase.rpc("place_order_with_payment", {
+    p_cart_item_ids: cartItemIds,
+    p_request_id: requestId,
+    p_online: payment === "online",
+  });
   if (error || typeof orderId !== "string") {
     console.error("Could not place order", error);
     // Validation errors from the RPC (22023) are written for students.
@@ -53,7 +57,6 @@ export async function placeOrder(
   revalidatePath("/studentOrders");
 
   if (payment === "online") {
-    await markOnlineOrder(supabase, orderId, "pending");
     const checkout = await startMayaCheckout(supabase, user.id, orderId, await siteOrigin());
     if (checkout.ok) return { ok: true, orderId, redirectTo: checkout.redirectUrl };
     // Maya couldn't start: undo the order so the stock isn't held and the items go back to the cart.

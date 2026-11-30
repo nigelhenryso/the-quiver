@@ -114,7 +114,7 @@ export default function ConfirmModal(props: ConfirmModalProps) {
               : isDelete
               ? "This permanently removes the product, its image links, variants, inventory, and cart entries."
               : isUnpublish
-              ? "Unpublishing immediately hides these items from the marketplace and prevents new orders, but existing pending orders and stock records remain unaffected."
+              ? "Unpublishing hides these listings from the marketplace and clears their pre-order schedules. Existing orders, pre-orders, and stock records are kept."
               : "Publishing immediately puts these items in the marketplace and begins taking new orders, but existing pending orders and stock records remain unaffected."}
           </p>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { supabase } from "@/src/lib/supabase/client";
 import { PRODUCT_TABLE } from "@/src/lib/supabase/tables";
@@ -15,6 +16,7 @@ type Tab = "all" | "live" | "unpublished";
 
 // this holds all the interactive state of the page
 export default function InventoryClient({ initialProducts }: { initialProducts: InventoryProduct[] }) {
+  const router = useRouter();
   const [lastServerProducts, setLastServerProducts] = useState(initialProducts);
   const [products, setProducts] = useState(initialProducts);
   const [tab, setTab] = useState<Tab>("all");
@@ -171,6 +173,7 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
           const isActive = updated.get(product.productId);
           return isActive === undefined ? product : { ...product, isActive };
         }));
+        router.refresh();
       }
 
       if (updated.size !== modal.ids.length) {

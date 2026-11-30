@@ -101,7 +101,7 @@ export default function ProductListingDetails({ variants, setVariants, existing 
             </div>
           )}
           <div className="max-w-[720px] space-y-4 sm:ml-9">
-            <PreOrderSwitch initialStart={existing?.preorder_start_date} initialEnd={existing?.preorder_end_date} isNewProduct={!existing} />
+            <PreOrderSwitch existing={existing} />
             <ListingSwitch id="org-exclusive" label="Org-Exclusive" defaultChecked={existing?.is_for_members_only}>
               Make the product available to organization members only.
             </ListingSwitch>
@@ -126,25 +126,29 @@ function ListingInput({ id, label, required, disabled, currency, rowClassName = 
   );
 }
 
-function PreOrderSwitch({ initialStart, initialEnd, isNewProduct }: {
-  initialStart?: string | null;
-  initialEnd?: string | null;
-  isNewProduct: boolean;
-}) {
+function PreOrderSwitch({ existing }: { existing?: EditableProduct }) {
+  const initialStart = existing?.preorder_start_date;
+  const initialEnd = existing?.preorder_end_date;
   const [startDate, setStartDate] = useState(initialStart ?? "");
   const [endDate, setEndDate] = useState(initialEnd ?? "");
-  const minStartDate = isNewProduct ? manilaToday() : undefined;
-  const minEndDate = startDate > (minStartDate ?? "") ? startDate : minStartDate;
+  const today = manilaToday();
+  const live = Boolean(existing?.is_active);
+  const savedPreOrder = Boolean(initialStart && initialEnd);
+  const startLocked = live || Boolean(initialStart && initialStart <= today);
+  const endLocked = live || Boolean(initialEnd && initialEnd < today);
+  const minEndDate = startDate > today ? startDate : today;
 
   return (
     <ListingSwitch
       id="pre-order"
       label="Pre-Order"
-      defaultChecked={Boolean(initialStart && initialEnd)}
+      defaultChecked={savedPreOrder}
+      disabled={live}
+      showDisabledDetails={live}
       details={
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-          <PreOrderDateField label="Starts from" name="pre-order-start" value={startDate} min={minStartDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
-          <PreOrderDateField label="until" name="pre-order-end" value={endDate} min={minEndDate} onChange={(event) => setEndDate(event.target.value)} />
+          <PreOrderDateField label="Starts from" name="pre-order-start" value={startDate} min={today} max={endDate || undefined} disabled={startLocked} onChange={(event) => setStartDate(event.target.value)} />
+          <PreOrderDateField label="until" name="pre-order-end" value={endDate} min={minEndDate} disabled={endLocked} onChange={(event) => setEndDate(event.target.value)} />
         </div>
       }
     >
@@ -162,21 +166,30 @@ function PreOrderDateField({ label, ...input }: ComponentPropsWithoutRef<"input"
           {...input}
           type="date"
           required
-          className={`${productInputStyle} relative block w-full pl-9 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:left-2.5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
+          className={`${productInputStyle} relative block w-full pl-9 disabled:cursor-not-allowed disabled:bg-[#F0F0F0] disabled:text-[#626963] [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:left-2.5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
         />
+        {input.disabled && input.value && <input type="hidden" name={input.name} value={input.value} />}
         <CalendarDays aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#404040]" />
       </span>
     </label>
   );
 }
 
-function ListingSwitch({ id, label, children, details, defaultChecked = false }: { id: string; label: string; children: ReactNode; details?: ReactNode; defaultChecked?: boolean }) {
+function ListingSwitch({ id, label, children, details, defaultChecked = false, disabled = false, showDisabledDetails = false }: {
+  id: string;
+  label: string;
+  children: ReactNode;
+  details?: ReactNode;
+  defaultChecked?: boolean;
+  disabled?: boolean;
+  showDisabledDetails?: boolean;
+}) {
   const [checked, setChecked] = useState(defaultChecked);
-  const detailsId = details && checked ? `${id}-details` : undefined;
+  const detailsId = details && (checked || showDisabledDetails) ? `${id}-details` : undefined;
 
   return (
     <div className="rounded-[10px] border border-[#008A58] font-body has-[:checked]:border-[#00B775] has-[:checked]:bg-[#EFFAF6]">
-      <label className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 sm:px-4">
+      <label className={`flex items-center justify-between gap-3 px-3 py-2.5 sm:px-4 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
         <span>
           <span id={`${id}-label`} className="block text-[14px] font-bold text-[#263B31]">{label}</span>
           <span id={`${id}-description`} className="mt-1 block text-[12px] text-[#626963]">{children}</span>
@@ -187,15 +200,17 @@ function ListingSwitch({ id, label, children, details, defaultChecked = false }:
             type="checkbox"
             role="switch"
             checked={checked}
+            disabled={disabled}
             onChange={(event) => setChecked(event.target.checked)}
             aria-labelledby={`${id}-label`}
             aria-describedby={`${id}-description`}
             aria-controls={detailsId}
             className="peer sr-only"
           />
-          <span aria-hidden="true" className="block h-6 w-11 rounded-full border-2 border-[#8B8B8B] bg-white after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-[#8B8B8B] motion-safe:after:transition-transform peer-checked:border-[#004D31] peer-checked:bg-[#004D31] peer-checked:after:translate-x-5 peer-checked:after:bg-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#008A58]" />
+          <span aria-hidden="true" className="block h-6 w-11 rounded-full border-2 border-[#8B8B8B] bg-white after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-[#8B8B8B] motion-safe:after:transition-transform peer-checked:border-[#004D31] peer-checked:bg-[#004D31] peer-checked:after:translate-x-5 peer-checked:after:bg-white peer-disabled:opacity-60 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#008A58]" />
         </span>
       </label>
+      {disabled && checked && <input type="hidden" name={id} value="on" />}
       {detailsId && (
         <div id={detailsId} className="mx-3 border-t border-[#D9E8DF] py-3 sm:mx-4 sm:py-4">
           {details}
