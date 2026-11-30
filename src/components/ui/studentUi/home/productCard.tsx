@@ -6,18 +6,12 @@ import { productCardClass, productImageClass } from "./carouselStyles";
 const cardClass = `${productCardClass} relative font-body transition-all duration-200 ease-in-out hover:border-[#004D31] hover:shadow-lg motion-safe:hover:scale-105 text-[#506552] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432]`;
 
 export default function HomeProductCard({ product }: { product: HomeProduct }) {
-  // Pre-order products have no details page: open ones go to /preOrders/<id>.
-  if (product.isPreOrder) {
-    if (!product.isPreOrderOpen) return <div className={cardClass}><CardContent product={product} /></div>;
-    return (
-      <Link href={`/preOrders/${encodeURIComponent(product.id)}`} className={cardClass}>
-        <CardContent product={product} />
-      </Link>
-    );
+  if (product.isPreOrder && !product.isPreOrderOpen) {
+    return <div className={cardClass}><CardContent product={product} /></div>;
   }
 
   return (
-    <Link href={`/products/${encodeURIComponent(product.id)}`} className={cardClass}>
+    <Link href={`/${product.isPreOrder ? "preOrderProducts" : "products"}/${encodeURIComponent(product.id)}`} className={cardClass}>
       <CardContent product={product} />
     </Link>
   );
