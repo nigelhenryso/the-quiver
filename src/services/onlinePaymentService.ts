@@ -4,6 +4,7 @@ import { ORDER_TABLE, PAYMENT_TABLE, STUDENT_TABLE } from "@/src/lib/supabase/ta
 
 type OrderForPayment = {
   order_id: string;
+  maya_checkout_id: string | null;
   discount: number | string | null;
   Payment: { payment_id: string }[];
   OrderInventory: {
@@ -15,7 +16,7 @@ type OrderForPayment = {
 
 async function loadOrder(supabase: SupabaseClient, studentId: string, orderId: string) {
   const { data, error } = await supabase.from(ORDER_TABLE)
-    .select(`order_id, discount, Payment (payment_id),
+    .select(`order_id, discount, maya_checkout_id, Payment (payment_id),
       OrderInventory (quantity, total_cost, Inventory (sku, ProductVariant (name, size, Product (name))))`)
     .eq("order_id", orderId)
     .eq("student_id", studentId)
@@ -34,6 +35,7 @@ const orderTotal = (order: OrderForPayment) =>
 export async function startMayaCheckout(supabase: SupabaseClient, studentId: string, orderId: string, origin: string) {
   const order = await loadOrder(supabase, studentId, orderId);
   if (!order) return { ok: false as const, message: "Order not found." };
+  if (!order.maya_checkout_id) return { ok: false as const, message: "This order is set to be paid at pickup." };
   if (order.Payment.length > 0) return { ok: true as const, redirectUrl: `/success?order=${orderId}&payment=online` };
 
   const { data: student } = await supabase.from(STUDENT_TABLE)
