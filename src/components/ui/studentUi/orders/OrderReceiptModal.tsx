@@ -10,6 +10,8 @@ const dateTimeFormat = new Intl.DateTimeFormat("en-PH", {
   month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila",
 });
 const formatDateTime = (value: string) => dateTimeFormat.format(new Date(value));
+const pickupDateFormat = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: "UTC" });
+const pickupTimeFormat = new Intl.DateTimeFormat("en-PH", { timeStyle: "short", timeZone: "UTC" });
 const peso = (value: number) => formatPeso(value, true);
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -135,6 +137,32 @@ export default function OrderReceiptModal({ order, onClose }: { order: StudentOr
             </dl>
           </Section>
 
+          {order.status === "R4P" && Boolean(order.pickupVenues?.length || order.pickupLocation || order.pickupDeadline) && (
+            <Section title="Pickup Schedule">
+              {order.pickupVenues?.length ? (
+                <ul className="space-y-2">
+                  {order.pickupVenues.map((venue) => (
+                    <li key={venue.id}>
+                      <p className="font-bold">{venue.name}</p>
+                      <ul className="text-[#69856C]">
+                        {venue.windows.map((window) => (
+                          <li key={window.id}>
+                            {pickupDateFormat.format(new Date(window.date))} · {pickupTimeFormat.format(new Date(`2000-01-01T${window.start}Z`))}–{pickupTimeFormat.format(new Date(`2000-01-01T${window.end}Z`))}
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <dl>
+                  {order.pickupLocation && <Row label="Venue">{order.pickupLocation}</Row>}
+                  {order.pickupDeadline && <Row label="Pick up by">{formatDateTime(order.pickupDeadline)}</Row>}
+                </dl>
+              )}
+            </Section>
+          )}
+
           <Section title="Point Person">
             {contact ? (
               <address className="not-italic">
@@ -150,7 +178,7 @@ export default function OrderReceiptModal({ order, onClose }: { order: StudentOr
                 </dl>
               </address>
             ) : (
-              <p className="text-[#87A289]">{orgName} will reach out with pickup details.</p>
+              <p className="text-[#87A289]">{order.pickupVenues?.length ? "No pickup contact listed." : `${orgName} will reach out with pickup details.`}</p>
             )}
           </Section>
         </div>

@@ -2,9 +2,10 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Clock3, Info, MapPin, Plus, SquarePen, Trash2, X } from "lucide-react";
+import type { OrgOrderResult } from "@/src/actions/orgOrderActions";
 import { manilaDateKey } from "@/src/lib/sales";
 import { formatPeso } from "@/src/lib/utils";
-import type { PickupVenue, PickupWindow, SampleOrder } from "./sampleOrders";
+import type { OrgOrder, PickupVenue, PickupWindow } from "@/src/types/OrgOrders";
 
 type Editor = { kind: "venue"; venueId?: string } | { kind: "window"; venueId: string; windowId?: string };
 type WindowValues = Omit<PickupWindow, "id">;
@@ -24,20 +25,12 @@ function upcomingDay(offset: number) {
   return date.toISOString().slice(0, 10);
 }
 
-function defaultVenues(): PickupVenue[] {
-  return [{
-    id: "sample-venue",
-    name: "CADS Booth# 12",
-    windows: [1, 2].map((offset) => ({ id: `sample-${offset}`, date: upcomingDay(offset), start: "09:00", end: "12:00" })),
-  }];
-}
-
 type OrderActionDialogProps = {
-  orders: SampleOrder[];
+  orders: OrgOrder[];
   onClose: () => void;
 } & (
-  | { mode: "process"; onComplete: (venues: PickupVenue[]) => void }
-  | { mode: "claim"; onComplete: () => void }
+  | { mode: "process"; onComplete: (venues: PickupVenue[]) => Promise<OrgOrderResult> }
+  | { mode: "claim"; onComplete: () => Promise<OrgOrderResult> }
 );
 
 export default function OrderActionDialog(props: OrderActionDialogProps) {
@@ -48,9 +41,10 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const [pickupStep, setPickupStep] = useState(false);
-  const [venues, setVenues] = useState(() => isClaim ? [] : defaultVenues());
+  const [venues, setVenues] = useState<PickupVenue[]>([]);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
   const count = orders.length;
   const orderNoun = count === 1 ? "Order" : "Orders";
 
@@ -94,16 +88,22 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
     setNotice("");
   }
 
-  function complete() {
-    if (props.mode === "claim") {
-      props.onComplete();
-      return;
-    }
-    if (!venues.length || venues.some((venue) => venue.windows.length === 0)) {
+  async function complete() {
+    if (saving) return;
+    if (props.mode === "process" && (!venues.length || venues.some((venue) => venue.windows.length === 0))) {
       setNotice("Add at least one pickup venue and a time window for each venue.");
       return;
     }
-    props.onComplete(venues);
+    setNotice("");
+    setSaving(true);
+    try {
+      const result = await (props.mode === "claim" ? props.onComplete() : props.onComplete(venues));
+      if (!result.ok) setNotice(result.message);
+    } catch {
+      setNotice("Couldn't update the orders. Try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -111,10 +111,10 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
       ref={dialog}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
       className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[630px] overflow-hidden rounded-[15px] font-body text-[#E7FFF4] shadow-[0_5px_14px_rgba(0,0,0,0.28)] backdrop:bg-[#004936]/50 open:flex open:flex-col ${pickupStep ? "bg-[#00B574]" : "bg-[linear-gradient(180deg,#00B574_30%,#69D2AE_100%)]"}`}
     >
-      <button type="button" aria-label="Close" onClick={onClose} className={`${iconButton} absolute right-3 top-3 !rounded-full bg-[#008653] sm:right-4 sm:top-4`}>
+      <button type="button" aria-label="Close" disabled={saving} onClick={onClose} className={`${iconButton} absolute right-3 top-3 !rounded-full bg-[#008653] sm:right-4 sm:top-4`}>
         <X size={17} aria-hidden="true" />
       </button>
       <header className="shrink-0 border-b border-[#008653]/70 px-4 pb-4 pr-12 pt-6 sm:px-6 sm:pr-14 sm:pt-8">
@@ -131,7 +131,7 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
       </header>
       <div className="min-h-0 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
         {pickupStep ? (
-          <div className="space-y-3">
+          <fieldset disabled={saving} className="min-w-0 space-y-3">
             {venues.map((venue) => (
               <section key={venue.id} className="rounded-[11px] bg-[#008653] p-3.5 sm:p-4" aria-label={venue.name}>
                 <div className="flex items-start gap-2.5">
@@ -175,10 +175,9 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
             {editor?.kind === "venue" && !editor.venueId ? (
               <VenueEditor onSave={(name) => saveVenue(name)} onCancel={() => setEditor(null)} />
             ) : (
-              <button type="button" disabled={Boolean(editor)} onClick={() => setEditor({ kind: "venue" })} className={`${addButton} text-[13px]`}><Plus size={15} aria-hidden="true" />Add Another Venue</button>
+              <button type="button" disabled={Boolean(editor)} onClick={() => setEditor({ kind: "venue" })} className={`${addButton} text-[13px]`}><Plus size={15} aria-hidden="true" />{venues.length ? "Add Another Venue" : "Add Pickup Venue"}</button>
             )}
-            {notice && <p role="alert" className="rounded-md bg-white px-3 py-2 text-[12px] text-[#8C241C]">{notice}</p>}
-          </div>
+          </fieldset>
         ) : (
           <>
             <p className="mb-2 text-[12px] font-bold uppercase">Selected {orderNoun} ({count})</p>
@@ -186,14 +185,14 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
               {orders.map((order) => (
                 <li key={order.id} className="p-3.5 sm:px-4">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <p className="text-[15px] font-bold">#{order.id}</p>
+                    <p className="text-[15px] font-bold">#{order.reference}</p>
                     <span className="rounded-[7px] border border-white/20 bg-white/10 px-2 py-0.5 text-[11px]">MOP: {order.payment === "online" ? "Online" : "F2F"}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 text-[12px] leading-relaxed">
                     <div className="min-w-0">
                       <p>Ordered by: {order.customer}</p>
                       <p>Ordered on: {orderDate.format(new Date(order.date))}</p>
-                      <ul>{order.items.map((item) => <li key={item.name}>{item.name} · {[item.size, item.color].filter(Boolean).join(" / ")} · × {item.quantity}</li>)}</ul>
+                      <ul>{order.items.map((item) => <li key={item.id}>{[item.name, item.size, item.variant].filter(Boolean).join(" · ")} · × {item.quantity}</li>)}</ul>
                     </div>
                     <p className="shrink-0 text-[14px] font-bold">Total: {formatPeso(order.total, true)}</p>
                   </div>
@@ -208,9 +207,10 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
             )}
           </>
         )}
+        {notice && <p role="alert" className="mt-3 rounded-md bg-white px-3 py-2 text-[12px] text-[#8C241C]">{notice}</p>}
       </div>
       <footer className="flex shrink-0 justify-end gap-3 border-t border-[#008653]/70 px-4 py-4 font-heading text-[14px] sm:gap-4 sm:px-6 sm:py-5">
-        <button type="button" className={secondaryButton} onClick={() => {
+        <button type="button" className={secondaryButton} disabled={saving} onClick={() => {
           if (!pickupStep) return onClose();
           setEditor(null);
           setNotice("");
@@ -218,8 +218,8 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
         }}>
           {pickupStep ? "Back" : "Cancel"}
         </button>
-        <button type="button" className={primaryButton} disabled={Boolean(editor)} onClick={() => pickupStep || isClaim ? complete() : setPickupStep(true)}>
-          {pickupStep || isClaim ? "Complete" : <>Pickup Details <ArrowRight size={14} aria-hidden="true" /></>}
+        <button type="button" className={primaryButton} disabled={saving || Boolean(editor)} onClick={() => pickupStep || isClaim ? void complete() : setPickupStep(true)}>
+          {saving ? "Saving…" : pickupStep || isClaim ? "Complete" : <>Pickup Details <ArrowRight size={14} aria-hidden="true" /></>}
         </button>
       </footer>
     </dialog>
@@ -242,7 +242,7 @@ function VenueEditor({ name = "", onSave, onCancel }: { name?: string; onSave: (
       onSave(String(new FormData(event.currentTarget).get("venue")).trim());
     }}>
       <label className="block text-[11px]">Venue name
-        <input name="venue" defaultValue={name} required pattern={".*\\S.*"} autoFocus className={`${editorInput} mt-1`} />
+        <input name="venue" defaultValue={name} maxLength={160} required pattern={".*\\S.*"} autoFocus className={`${editorInput} mt-1`} />
       </label>
       <EditorActions onCancel={onCancel} />
     </form>
@@ -265,7 +265,7 @@ function WindowEditor({ window, onSave, onCancel }: { window?: PickupWindow; onS
       onSave({ date, start, end });
     }}>
       <div className="grid gap-2 sm:grid-cols-3">
-        <label className="min-w-0 text-[11px]">Pickup date<input type="date" name="date" defaultValue={window?.date ?? upcomingDay(1)} required autoFocus className={`${editorInput} mt-1`} /></label>
+        <label className="min-w-0 text-[11px]">Pickup date<input type="date" name="date" min={upcomingDay(0)} defaultValue={window?.date ?? upcomingDay(1)} required autoFocus className={`${editorInput} mt-1`} /></label>
         <label className="min-w-0 text-[11px]">Start time<input type="time" name="start" defaultValue={window?.start ?? "09:00"} required className={`${editorInput} mt-1`} /></label>
         <label className="min-w-0 text-[11px]">End time<input type="time" name="end" defaultValue={window?.end ?? "12:00"} required className={`${editorInput} mt-1`} /></label>
       </div>

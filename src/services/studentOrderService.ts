@@ -230,6 +230,7 @@ type OrderRow = {
   claimed_at: string | null;
   pickup_deadline: string | null;
   pickup_location: string | null;
+  pickup_venues: StudentOrder["pickupVenues"];
   OrderInventory: {
     order_inventory_id: string;
     quantity: number;
@@ -250,7 +251,7 @@ type OrderRow = {
   Rating: { rating: number }[] | { rating: number } | null;
 };
 
-const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, discount, maya_checkout_id,
+const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, pickup_venues, discount, maya_checkout_id,
   OrderInventory (order_inventory_id, quantity, total_cost,
     Inventory (ProductVariant (name, size, price_override, image_url,
       Product (${PRODUCT_FIELDS}, Organization (${ORG_FIELDS}))))),
@@ -290,6 +291,7 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
     claimedAt: row.claimed_at,
     pickupDeadline: row.pickup_deadline,
     pickupLocation: row.pickup_location,
+    pickupVenues: row.pickup_venues,
     organization: orgRow ? toOrg(orgRow, resolve) : null,
     lines,
     totalItems: lines.reduce((sum, line) => sum + line.quantity, 0),

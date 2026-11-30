@@ -1,6 +1,11 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import OrgOrdersClient from "@/src/components/ui/orgUi/orders/OrgOrdersClient";
 import type { OrgOrderFilter } from "@/src/lib/routes";
+import { createClient } from "@/src/lib/supabase/server";
+import { ORGANIZATION_TABLE } from "@/src/lib/supabase/tables";
+import { getOrgOrders } from "@/src/services/orgOrdersService";
 import type { OrderStatus } from "@/src/types/enums";
 
 export const metadata = {
@@ -36,13 +41,24 @@ export default function OrgOrdersPage({ searchParams }: { searchParams: OrdersQu
 }
 
 async function OrdersContent({ searchParams }: { searchParams: OrdersQuery }) {
-  const { status, orderId } = await searchParams;
-  await new Promise<void>((resolve) => setTimeout(resolve, ordersLoadingDelayMs));
+  await connection();
+  const [supabase, { status, orderId }] = await Promise.all([createClient(), searchParams]);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/");
+  const { data: organization, error } = await supabase.from(ORGANIZATION_TABLE)
+    .select("organization_id").eq("organization_id", user.id).maybeSingle();
+  if (error) throw error;
+  if (!organization) redirect("/");
+
+  const [orders] = await Promise.all([
+    getOrgOrders(supabase, user.id),
+    new Promise<void>((resolve) => setTimeout(resolve, ordersLoadingDelayMs)),
+  ]);
   const initialStatus = typeof status === "string" && Object.hasOwn(dashboardStatuses, status)
     ? dashboardStatuses[status as OrgOrderFilter]
     : "all";
   const initialSearch = typeof orderId === "string" ? orderId : "";
-  return <OrgOrdersClient key={JSON.stringify([initialStatus, initialSearch])} initialStatus={initialStatus} initialSearch={initialSearch} />;
+  return <OrgOrdersClient key={JSON.stringify([initialStatus, initialSearch])} orders={orders} initialStatus={initialStatus} initialSearch={initialSearch} />;
 }
 
 function OrdersSkeleton() {

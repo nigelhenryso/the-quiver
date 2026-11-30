@@ -5,15 +5,20 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ArrowDown, ArrowUp, Check, ChevronDown, Mail, Search, X } from "lucide-react";
 import { manilaDateKey } from "@/src/lib/sales";
 import { formatPeso } from "@/src/lib/utils";
+import { applyOrgOrderAction } from "@/src/actions/orgOrderActions";
 import type { OrderStatus } from "@/src/types/enums";
+import type { OrderPayment, OrgOrder, OrgOrderAction, PickupVenue } from "@/src/types/OrgOrders";
 import PageNav from "../inventory/PageNav";
 import OrderDateFilter, { type OrderDateRange } from "./OrderDateFilter";
 import OrderActionDialog from "./OrderActionDialog";
-import { sampleOrders, type OrderPayment, type PickupVenue, type SampleOrder } from "./sampleOrders";
 
 type StatusFilter = OrderStatus | "all";
-type PendingAction = { mode: "process" | "claim"; ids: ReadonlySet<string> };
-const actionStatus = { process: "Processing", claim: "R4P" } as const;
+type PendingAction = { mode: OrgOrderAction; ids: ReadonlySet<string> };
+function orderAction(order: OrgOrder): OrgOrderAction | null {
+  if (order.payment === "online" && !order.paid) return null;
+  if (order.status === "Processing") return "process";
+  return order.status === "R4P" || order.status === "Unclaimed" ? "claim" : null;
+}
 const sortLabels = { date: "Order Date", total: "Total Price" } as const;
 type SortField = keyof typeof sortLabels;
 type OrderSort = { field: SortField; ascending: boolean };
@@ -28,12 +33,10 @@ const statusLabels = {
   Unclaimed: "Unclaimed",
 } satisfies Record<StatusFilter, string>;
 const statusFilters = Object.keys(statusLabels) as StatusFilter[];
-const paymentLabels = { online: "Online (Paid)", pickup: "F2F (Upon Pickup)" } satisfies Record<OrderPayment, string>;
 const paymentOptions = { pickup: "F2F", online: "Online" } satisfies Record<OrderPayment, string>;
 const paymentMethods = Object.keys(paymentOptions) as OrderPayment[];
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "Asia/Manila" });
 const timeFormat = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: "Asia/Manila" });
-const latestOrderDate = manilaDateKey(sampleOrders[0].date);
 const filterClass = "h-9 w-full min-w-0 rounded-[7px] border border-[#AAC2A9] bg-white text-[12px] text-[#3F4942] outline-none focus:border-[#008A58] focus:ring-1 focus:ring-[#008A58]";
 const menuClass = "z-40 w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-[7px] border border-[#AAC2A9] bg-white font-body text-[12px] text-[#3F4942]";
 const menuItemClass = "flex h-9 cursor-pointer items-center border-b border-[#DFE6E1] px-3 outline-none last:border-b-0 data-[highlighted]:bg-[#E3F0E9]";
@@ -41,11 +44,11 @@ const headingClass = "px-3 py-3 font-bold sm:px-4 xl:px-5";
 const cellClass = "px-3 py-5 align-top sm:px-4 xl:px-5";
 const checkboxClass = "size-4 cursor-pointer appearance-none rounded-[3px] border border-[#CBC7C7] align-middle checked:appearance-auto accent-[#004D31] hover:bg-[#E3F0E9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58] disabled:cursor-not-allowed disabled:opacity-50";
 
-export default function OrgOrdersClient({ initialStatus = "all", initialSearch = "" }: {
+export default function OrgOrdersClient({ orders, initialStatus = "all", initialSearch = "" }: {
+  orders: OrgOrder[];
   initialStatus?: StatusFilter;
   initialSearch?: string;
 }) {
-  const [orders, setOrders] = useState(sampleOrders);
   const [status, setStatus] = useState(initialStatus);
   const [search, setSearch] = useState(initialSearch);
   const [dateRange, setDateRange] = useState<OrderDateRange | null>(null);
@@ -55,7 +58,7 @@ export default function OrgOrdersClient({ initialStatus = "all", initialSearch =
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const canSelect = status === "Processing" || status === "R4P" || status === "Unclaimed";
-  const bulkMode = status === "Processing" ? "process" : status === "R4P" ? "claim" : null;
+  const bulkMode = status === "Processing" ? "process" : canSelect ? "claim" : null;
 
   const counts = orders.reduce((totals, order) => {
     totals[order.status]++;
@@ -86,10 +89,12 @@ export default function OrgOrdersClient({ initialStatus = "all", initialSearch =
   const first = (currentPage - 1) * PAGE_SIZE;
   const visibleOrders = matchingOrders.slice(first, first + PAGE_SIZE);
   const orderCount = matchingOrders.length;
-  const selectedOnPage = visibleOrders.filter((order) => selectedIds.has(order.id)).length;
-  const allSelected = visibleOrders.length > 0 && selectedOnPage === visibleOrders.length;
+  const eligibleOnPage = visibleOrders.filter((order) => orderAction(order) !== null);
+  const activeSelection = ordersInTab.filter((order) => selectedIds.has(order.id) && orderAction(order) !== null);
+  const selectedOnPage = eligibleOnPage.filter((order) => selectedIds.has(order.id)).length;
+  const allSelected = eligibleOnPage.length > 0 && selectedOnPage === eligibleOnPage.length;
   const actionOrders = pendingAction
-    ? orders.filter((order) => pendingAction.ids.has(order.id) && order.status === actionStatus[pendingAction.mode])
+    ? orders.filter((order) => pendingAction.ids.has(order.id) && orderAction(order) === pendingAction.mode)
     : [];
 
   function updateSelection(ids: Iterable<string>, checked: boolean) {
@@ -103,15 +108,15 @@ export default function OrgOrdersClient({ initialStatus = "all", initialSearch =
     });
   }
 
-  function completeAction(pickupVenues?: PickupVenue[]) {
-    if (!pendingAction) return;
+  async function completeAction(pickupVenues?: PickupVenue[]) {
+    if (!pendingAction) return { ok: false, message: "Select orders and try again." } as const;
     const { mode, ids } = pendingAction;
-    setOrders((current) => current.map((order) => {
-      if (!ids.has(order.id) || order.status !== actionStatus[mode]) return order;
-      return mode === "process" ? { ...order, status: "R4P", pickupVenues } : { ...order, status: "Claimed" };
-    }));
-    updateSelection(ids, false);
-    setPendingAction(null);
+    const result = await applyOrgOrderAction([...ids], mode, pickupVenues);
+    if (result.ok) {
+      updateSelection(ids, false);
+      setPendingAction(null);
+    }
+    return result;
   }
 
   function clearSelection() {
@@ -153,7 +158,7 @@ export default function OrgOrdersClient({ initialStatus = "all", initialSearch =
         <OrderDateFilter
           value={dateRange}
           count={datedOrders.length}
-          initialDate={latestOrderDate}
+          initialDate={manilaDateKey(orders[0]?.date ?? new Date())}
           triggerClassName={filterClass}
           onChange={(value) => { setDateRange(value); setPage(1); }}
         />
@@ -183,8 +188,8 @@ export default function OrgOrdersClient({ initialStatus = "all", initialSearch =
                         type="checkbox"
                         aria-label="Select all orders on this page"
                         checked={allSelected}
-                        disabled={visibleOrders.length === 0}
-                        onChange={(event) => updateSelection(visibleOrders.map(({ id }) => id), event.target.checked)}
+                        disabled={eligibleOnPage.length === 0}
+                        onChange={(event) => updateSelection(eligibleOnPage.map(({ id }) => id), event.target.checked)}
                         className={`${checkboxClass} peer indeterminate:border-[#004D31] indeterminate:!bg-[#004D31]`}
                       />
                       <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 hidden h-0.5 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white peer-indeterminate:block" />
@@ -208,7 +213,7 @@ export default function OrgOrdersClient({ initialStatus = "all", initialSearch =
                   onProcess={() => setPendingAction({ mode: "process", ids: new Set([order.id]) })}
                   onClaim={() => setPendingAction({ mode: "claim", ids: new Set([order.id]) })}
                   selection={canSelect ? {
-                    checked: selectedIds.has(order.id),
+                    checked: orderAction(order) !== null && selectedIds.has(order.id),
                     onChange: (checked) => updateSelection([order.id], checked),
                   } : undefined}
                 />
@@ -216,7 +221,7 @@ export default function OrgOrdersClient({ initialStatus = "all", initialSearch =
             </tbody>
           </table>
         </div>
-        {visibleOrders.length === 0 && <p className="px-5 py-14 text-center text-sm text-[#626E65]">No orders match your filters.</p>}
+        {visibleOrders.length === 0 && <p className="px-5 py-14 text-center text-sm text-[#626E65]">{orders.length ? "No orders match your filters." : "No orders yet."}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DFE6E1] px-5 py-4 sm:px-6">
           <p className="text-[14px] text-[#545A56]" role="status">
             {orderCount > 0
@@ -226,20 +231,20 @@ export default function OrgOrdersClient({ initialStatus = "all", initialSearch =
           <PageNav page={currentPage} pageCount={pageCount} onChange={setPage} />
         </div>
       </div>
-      {bulkMode && selectedIds.size > 0 && (
+      {bulkMode && activeSelection.length > 0 && (
         <div
           role="region"
           aria-label="Selected order actions"
           className="fixed bottom-10 left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-[14px] bg-[#034529] px-4 py-3 text-[13px] text-white shadow-md sm:gap-x-6 sm:px-5 sm:py-4"
         >
-          <span aria-live="polite">{selectedIds.size} {selectedIds.size === 1 ? "Order" : "Orders"} Selected</span>
+          <span aria-live="polite">{activeSelection.length} {activeSelection.length === 1 ? "Order" : "Orders"} Selected</span>
           <button type="button" onClick={clearSelection} className="rounded-sm underline underline-offset-4 hover:text-[#D2F0DE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
             Deselect All
           </button>
           <div className="border-l border-white/15 pl-3">
             <button
               type="button"
-              onClick={() => setPendingAction({ mode: bulkMode, ids: new Set(selectedIds) })}
+              onClick={() => setPendingAction({ mode: bulkMode, ids: new Set(activeSelection.map(({ id }) => id)) })}
               className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               {bulkMode === "process" ? "Process" : "Mark as Claimed"}
@@ -365,14 +370,16 @@ function PaymentMenu({ selected, counts, onToggle }: {
 }
 
 function OrderRow({ order, onProcess, onClaim, selection }: {
-  order: SampleOrder;
+  order: OrgOrder;
   onProcess: () => void;
   onClaim: () => void;
   selection?: { checked: boolean; onChange: (checked: boolean) => void };
 }) {
   const itemCount = order.items.reduce((count, item) => count + item.quantity, 0);
   const orderedAt = new Date(order.date);
-  const action = order.status === "Processing" ? "Process Order" : order.status === "R4P" ? "Mark as Claimed" : null;
+  const mode = orderAction(order);
+  const action = mode === "process" ? "Process Order" : mode === "claim" ? "Mark as Claimed" : null;
+  const paymentLabel = order.payment === "online" ? (order.paid ? "Online (Paid)" : "Online (Pending)") : (order.paid ? "F2F (Paid)" : "F2F (Upon Pickup)");
   const tagClass = "rounded-[3px] bg-[#E3EFEB] px-1.5 py-0.5 text-[#3F5349]";
 
   return (
@@ -381,8 +388,9 @@ function OrderRow({ order, onProcess, onClaim, selection }: {
         <td className="pt-8 text-center align-top">
           <input
             type="checkbox"
-            aria-label={`Select order #${order.id}`}
+            aria-label={`Select order #${order.reference}`}
             checked={selection.checked}
+            disabled={!mode}
             onChange={(event) => selection.onChange(event.target.checked)}
             className={checkboxClass}
           />
@@ -394,13 +402,18 @@ function OrderRow({ order, onProcess, onClaim, selection }: {
         </span>
         <ul className="mt-1 max-w-[265px] divide-y divide-[#E4EEEA]">
           {order.items.map((item) => (
-            <li key={item.name} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 py-2 first:pt-0 last:pb-0">
-              <span aria-hidden="true" className="size-11 rounded-[7px] bg-[#E3EFEB] sm:size-[46px]" />
+            <li key={item.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 py-2 first:pt-0 last:pb-0">
+              <span aria-hidden="true" className="size-11 overflow-hidden rounded-[7px] bg-[#E3EFEB] sm:size-[46px]">
+                {item.imageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element -- signed storage URLs
+                  <img src={item.imageUrl} alt="" loading="lazy" className="size-full object-cover" />
+                )}
+              </span>
               <div className="min-w-0">
                 <p className="break-words text-[#182620]">{item.name}</p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] leading-tight">
                   {item.size && <span className={tagClass}>Size: {item.size}</span>}
-                  <span className={tagClass}>Color: {item.color}</span>
+                  {item.variant && <span className={tagClass}>Variant: {item.variant}</span>}
                   <span className="whitespace-nowrap text-[#182620]">× {item.quantity}</span>
                 </p>
               </div>
@@ -410,7 +423,7 @@ function OrderRow({ order, onProcess, onClaim, selection }: {
         </ul>
       </td>
       <td className={cellClass}>
-        <p>#{order.id}</p>
+        <p>#{order.reference}</p>
         <p className="mt-1 text-[11px] leading-snug text-[#545A56]">
           Ordered:<br />
           <time dateTime={order.date}>{dateFormat.format(orderedAt)} · {timeFormat.format(orderedAt)}</time>
@@ -418,20 +431,22 @@ function OrderRow({ order, onProcess, onClaim, selection }: {
       </td>
       <td className={`${cellClass} whitespace-nowrap`}>{formatPeso(order.total, true)}</td>
       <td className={cellClass}>
-        <span className="flex items-start gap-1.5">
-          <Mail aria-hidden="true" size={15} className="mt-0.5 shrink-0" />
-          {order.customer}
-        </span>
+        {order.email ? (
+          <a href={`mailto:${order.email}`} className="flex items-start gap-1.5 underline-offset-2 hover:underline">
+            <Mail aria-hidden="true" size={15} className="mt-0.5 shrink-0" />
+            {order.customer}
+          </a>
+        ) : order.customer}
       </td>
       {!selection && <td className={cellClass}>{statusLabels[order.status]}</td>}
-      <td className={cellClass}>{order.payment === "pickup" && order.status === "Claimed" ? "F2F (Paid)" : paymentLabels[order.payment]}</td>
+      <td className={cellClass}>{paymentLabel}</td>
       <td className={cellClass}>
         {action ? (
           <button
             type="button"
-            aria-label={`${action} #${order.id}`}
+            aria-label={`${action} #${order.reference}`}
             className="whitespace-nowrap rounded-sm text-left text-[#23583F] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008A58]"
-            onClick={order.status === "Processing" ? onProcess : onClaim}
+            onClick={mode === "process" ? onProcess : onClaim}
           >
             {action}
           </button>
