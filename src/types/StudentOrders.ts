@@ -1,4 +1,5 @@
 import type { OrderStatus } from "./enums";
+import type { PickupVenue } from "./OrgOrders";
 
 export type OrgSummary = {
   id: string;
@@ -73,6 +74,7 @@ export type StudentOrder = {
   claimedAt: string | null;
   pickupDeadline: string | null;
   pickupLocation: string | null;
+  pickupVenues: PickupVenue[] | null;
   organization: OrgSummary | null;
   lines: StudentOrderLine[];
   totalItems: number;
