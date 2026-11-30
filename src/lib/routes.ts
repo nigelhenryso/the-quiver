@@ -15,7 +15,7 @@ export const STUDENT_ROUTES = [
   '/landing',
   '/cart',
   '/preOrderCart',
-  '/preOrders',
+  '/preOrderProducts',
   '/checkout',
   '/organizations',
   '/products',

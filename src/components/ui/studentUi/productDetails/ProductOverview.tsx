@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MdShoppingCart } from "react-icons/md";
 import { addToOrderCart } from "@/src/actions/cartActions";
+import { reservePreOrder } from "@/src/actions/preOrderActions";
+import { PREORDER_MAX_QUANTITY } from "@/src/lib/preOrders";
 import { ONE_SIZE_OPTION_ID, type ProductDetails } from "@/src/types/ProductDetails";
 import MediaCarousel from "./MediaCarousel";
 import StarRating from "./StarRating";
@@ -16,15 +18,17 @@ type Selection = Record<string, string | undefined>;
 export default function ProductOverview({ product, initialCartCount }: { product: ProductDetails; initialCartCount: number }) {
   const router = useRouter();
   const { optionGroups, combinations } = product;
-  const inStock = (combination: { stock: number }) => combination.stock > 0;
+  const preOrder = product.isPreOrder;
+  const available = (combination: { stock: number }) => preOrder || combination.stock > 0;
   const [selection, setSelection] = useState<Selection>(() =>
     // Pre-select groups that only have one option.
     Object.fromEntries(optionGroups.filter((group) => group.options.length === 1).map((group) => [group.key, group.options[0].id])),
   );
-  const [quantity, setQuantity] = useState(0);
+  const [quantity, setQuantity] = useState(preOrder ? 1 : 0);
   const [cartCount, setCartCount] = useState(initialCartCount);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  const reservation = useRef<{ id: string; variantId: string; quantity: number } | null>(null);
 
   /** Combinations that fit every chosen option. */
   const matching = (choice: Selection) => combinations.filter((combination) =>
@@ -35,14 +39,15 @@ export default function ProductOverview({ product, initialCartCount }: { product
   const sizesForVariant = sizeGroup?.options.filter((option) =>
     matching({ variant: selection.variant, size: option.id }).length > 0) ?? [];
   // A one-size variant can be purchased as soon as its name is selected.
-  const showSizes = (!variantGroup || selection.variant) && sizesForVariant.some((option) => option.id !== ONE_SIZE_OPTION_ID);
+  const showSizes = (preOrder || !variantGroup || selection.variant) && sizesForVariant.some((option) => option.id !== ONE_SIZE_OPTION_ID);
   const visibleGroups = [
     ...(variantGroup ? [variantGroup] : []),
     ...(sizeGroup && showSizes ? [{ ...sizeGroup, options: sizesForVariant }] : []),
   ];
   const allChosen = visibleGroups.every((group) => selection[group.key]);
   const selected = allChosen ? matching(selection)[0] ?? null : null;
-  const maxQuantity = selected?.stock ?? 0;
+  const maxQuantity = preOrder ? PREORDER_MAX_QUANTITY : selected?.stock ?? 0;
+  const minQuantity = preOrder ? 1 : 0;
 
   const media = useMemo(() => {
     const seen = new Set(product.media.map((item) => item.url));
@@ -64,7 +69,7 @@ export default function ProductOverview({ product, initialCartCount }: { product
 
   function choose(groupKey: string, optionId: string) {
     setMessage(null);
-    setQuantity(0);
+    setQuantity(minQuantity);
     setSelection((current) => {
       if (current[groupKey] === optionId) {
         // Un-picking the variant hides the sizes, so drop the size too.
@@ -75,7 +80,7 @@ export default function ProductOverview({ product, initialCartCount }: { product
       // (ex: picking a variant clears a size that variant has no stock of).
       for (const group of optionGroups) {
         if (group.key !== groupKey && next[group.key]
-          && matching({ [groupKey]: optionId, [group.key]: next[group.key] }).every((combination) => !inStock(combination))) {
+          && matching({ [groupKey]: optionId, [group.key]: next[group.key] }).every((combination) => !available(combination))) {
           next[group.key] = undefined;
         }
       }
@@ -98,17 +103,38 @@ export default function ProductOverview({ product, initialCartCount }: { product
     });
   }
 
-  const outOfStock = combinations.every((combination) => !inStock(combination));
+  function placeReservation() {
+    if (!selected) return;
+    if (reservation.current?.variantId !== selected.id || reservation.current.quantity !== quantity) {
+      reservation.current = { id: crypto.randomUUID(), variantId: selected.id, quantity };
+    }
+    const request = reservation.current;
+    setMessage(null);
+    startTransition(async () => {
+      const result = await reservePreOrder({ ...request, productId: product.id })
+        .catch(() => ({ ok: false as const, message: "Couldn't confirm your pre-order. Try again." }));
+      if (!result.ok) {
+        setMessage({ tone: "error", text: result.message });
+        return;
+      }
+      setMessage({ tone: "ok", text: "Pre-order placed." });
+      router.push(`/studentPreOrders?${new URLSearchParams({ org: result.organizationId })}`);
+    });
+  }
+
+  const outOfStock = combinations.every((combination) => !available(combination));
   // Quantity unlocks only once every option (variant, then size for shirts) is chosen.
-  const quantityEnabled = !!selected && inStock(selected);
-  const buttonDisabled = pending || !quantityEnabled || quantity < 1;
-  const hint = outOfStock
+  const quantityEnabled = !!selected && available(selected) && (!preOrder || product.preOrder?.open);
+  const buttonDisabled = pending || !quantityEnabled || quantity < 1 || (preOrder && message?.tone === "ok");
+  const hint = preOrder && !product.preOrder?.open
+    ? "Pre-orders aren't open."
+    : outOfStock
     ? "Sold out"
     : !allChosen
       ? `Choose ${visibleGroups.filter((group) => !selection[group.key]).map((group) => group.name.toLowerCase()).join(" and ")}`
-      : selected && !inStock(selected)
+      : selected && !available(selected)
         ? "This option is sold out"
-        : selected && selected.stock <= 5
+        : !preOrder && selected && selected.stock <= 5
           ? `Only ${selected.stock} left`
           : null;
 
@@ -150,7 +176,7 @@ export default function ProductOverview({ product, initialCartCount }: { product
                   // Stock of this option given the other choices — sizes follow the chosen variant's stock.
                   const fits = matching({ ...selection, [group.key]: option.id });
                   const unavailable = fits.length === 0;
-                  const soldOut = !unavailable && fits.every((combination) => !inStock(combination));
+                  const soldOut = !unavailable && fits.every((combination) => !available(combination));
                   const stock = fits.reduce((sum, combination) => sum + Math.max(combination.stock, 0), 0);
                   return (
                     <button
@@ -158,8 +184,8 @@ export default function ProductOverview({ product, initialCartCount }: { product
                       type="button"
                       aria-pressed={active}
                       onClick={() => choose(group.key, option.id)}
-                      disabled={soldOut && !active}
-                      title={soldOut ? "Sold out" : unavailable ? "Not available with your other choices" : `${stock} in stock`}
+                      disabled={(preOrder && pending) || (soldOut && !active)}
+                      title={soldOut ? "Sold out" : unavailable ? "Not available with your other choices" : preOrder ? undefined : `${stock} in stock`}
                       className={`h-[35px] rounded-[9px] border border-[#00B775] px-3 font-heading text-[12px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] ${optionWidth(group.key)} ${
                         active ? "bg-[#199E72] text-white" : "bg-[#F5FEF2] text-[#199E72] hover:bg-[#E3F6EC]"
                       } ${soldOut || unavailable ? "opacity-50" : ""} ${soldOut ? "cursor-not-allowed line-through" : ""}`}
@@ -185,8 +211,8 @@ export default function ProductOverview({ product, initialCartCount }: { product
               <button
                 type="button"
                 aria-label="Decrease quantity"
-                onClick={() => setQuantity((value) => Math.max(0, value - 1))}
-                disabled={!quantityEnabled || quantity <= 0}
+                onClick={() => setQuantity((value) => Math.max(minQuantity, value - 1))}
+                disabled={!quantityEnabled || quantity <= minQuantity || (preOrder && pending)}
                 className="grid size-8 place-items-center rounded-full disabled:opacity-30"
               >
                 -
@@ -196,7 +222,7 @@ export default function ProductOverview({ product, initialCartCount }: { product
                 type="button"
                 aria-label="Increase quantity"
                 onClick={() => setQuantity((value) => Math.min(maxQuantity, value + 1))}
-                disabled={!quantityEnabled || quantity >= maxQuantity}
+                disabled={!quantityEnabled || quantity >= maxQuantity || (preOrder && pending)}
                 className="grid size-8 place-items-center rounded-full disabled:opacity-30"
               >
                 +
@@ -206,21 +232,21 @@ export default function ProductOverview({ product, initialCartCount }: { product
           </div>
 
           <div className="mt-[18px] space-y-[10px]">
-            <button
+            {!preOrder && <button
               type="button"
               onClick={() => addToCart(false)}
               disabled={buttonDisabled}
               className="h-[47px] w-full rounded-[9px] border border-[#00B775] bg-[#76CD26] font-heading text-[15px] text-white transition hover:bg-[#67B624] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {pending ? "Adding…" : "Add to Order Cart"}
-            </button>
+            </button>}
             <button
               type="button"
-              onClick={() => addToCart(true)}
+              onClick={preOrder ? placeReservation : () => addToCart(true)}
               disabled={buttonDisabled}
               className="h-[47px] w-full rounded-[9px] border border-[#00B775] bg-[#199E72] font-heading text-[15px] text-white transition hover:bg-[#178660] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Buy Now
+              {preOrder ? (pending ? "Placing pre-order…" : "Pre-Order Now") : "Buy Now"}
             </button>
           </div>
           <p role="status" className={`mt-2 min-h-6 text-[12px] ${message?.tone === "error" ? "text-[#B3261E]" : "text-[#199E72]"}`}>
@@ -229,23 +255,24 @@ export default function ProductOverview({ product, initialCartCount }: { product
         </div>
       </div>
 
-      {/* Floating org cart */}
-      <Link
-        href={`/cart?org=${product.organization.id}`}
-        className="group fixed bottom-6 left-4 z-40 flex items-center font-body transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] motion-reduce:hover:scale-100 lg:left-[51.5px]"
-      >
-        <span className="relative z-10 grid size-[57.5px] place-items-center rounded-full bg-[#2F4531] text-white shadow-[0px_4px_8px_rgba(0,0,0,0.3)] lg:h-[87px] lg:w-[90px]">
-          <MdShoppingCart aria-hidden="true" className="size-[35px] lg:size-[54px]" />
-          <span className="absolute -top-1 right-[1px] grid size-[21.5px] place-items-center rounded-full border-2 border-[#2F4531] bg-[#F5FEF2] text-[12px] font-extrabold text-[#4B6644] lg:-top-2 lg:right-[-4px] lg:size-[30.5px] lg:text-[17px]">
-            {cartCount > 99 ? "99+" : cartCount}
+      {!preOrder && (
+        <Link
+          href={`/cart?org=${product.organization.id}`}
+          className="group fixed bottom-6 left-4 z-40 flex items-center font-body transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] motion-reduce:hover:scale-100 lg:left-[51.5px]"
+        >
+          <span className="relative z-10 grid size-[57.5px] place-items-center rounded-full bg-[#2F4531] text-white shadow-[0px_4px_8px_rgba(0,0,0,0.3)] lg:h-[87px] lg:w-[90px]">
+            <MdShoppingCart aria-hidden="true" className="size-[35px] lg:size-[54px]" />
+            <span className="absolute -top-1 right-[1px] grid size-[21.5px] place-items-center rounded-full border-2 border-[#2F4531] bg-[#F5FEF2] text-[12px] font-extrabold text-[#4B6644] lg:-top-2 lg:right-[-4px] lg:size-[30.5px] lg:text-[17px]">
+              {cartCount > 99 ? "99+" : cartCount}
+            </span>
           </span>
-        </span>
-        <span className="-ml-[33.5px] flex h-[45.5px] w-[132px] flex-col items-center justify-center rounded-[30px] border border-[#C0BFBF] bg-[#F5FEF2] pl-[33.5px] text-center text-[12px] font-extrabold leading-tight text-[#4B6644]/80 lg:-ml-[63.5px] lg:h-[70px] lg:w-[198px] lg:pl-[63.5px] lg:text-[14.5px]">
-          <span>{orgLabel}</span>
-          <span>Cart</span>
-          <span className="sr-only">, {cartCount} item{cartCount === 1 ? "" : "s"}</span>
-        </span>
-      </Link>
+          <span className="-ml-[33.5px] flex h-[45.5px] w-[132px] flex-col items-center justify-center rounded-[30px] border border-[#C0BFBF] bg-[#F5FEF2] pl-[33.5px] text-center text-[12px] font-extrabold leading-tight text-[#4B6644]/80 lg:-ml-[63.5px] lg:h-[70px] lg:w-[198px] lg:pl-[63.5px] lg:text-[14.5px]">
+            <span>{orgLabel}</span>
+            <span>Cart</span>
+            <span className="sr-only">, {cartCount} item{cartCount === 1 ? "" : "s"}</span>
+          </span>
+        </Link>
+      )}
     </>
   );
 }
