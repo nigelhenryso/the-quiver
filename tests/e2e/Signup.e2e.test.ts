@@ -22,9 +22,9 @@ import { describe, it, beforeEach, afterEach, expect, jest } from "@jest/globals
 import { Builder, By, until, logging, WebDriver, WebElement } from "selenium-webdriver";
 import chrome from "selenium-webdriver/chrome";
 
-jest.setTimeout(120000);
+jest.setTimeout(60000);
 const URL = "http://localhost:3000";
-const TIMEOUT = 120000;
+const TIMEOUT = 15000;
 
 // ---------- test data ----------------------------------------------------------------------------
 const PASSWORD = "password123";
@@ -233,6 +233,7 @@ async function initDriver(captureNetwork = false): Promise<WebDriver> {
   );
   if (captureNetwork) options.set("goog:loggingPrefs", { performance: "ALL" });
   const driver = await new Builder().forBrowser("chrome").setChromeOptions(options).build();
+  await driver.manage().setTimeouts({implicit: 0, pageLoad: 30000, script: 30000})
   await driver.get(URL);
   return driver;
 }
@@ -285,13 +286,44 @@ async function checkCompleteProfileModalElementsLoaded(page: Webpage): Promise<v
 /** Signs up with a bypass email (no OTP) and leaves the Complete Your Profile modal open. Returns the email. */
 async function signUpToProfileModal(page: Webpage): Promise<string> {
   const email = generateEmail("@dlsu.edu.ph");
+
+  console.log(`[E2E] Generated signup email: ${email}`);
+
+  console.log("[E2E] Opening signup modal");
   await page.openSignupModal();
+
   await page.getSignupModalElements();
   await checkSignupModalElementsLoaded(page);
+
+  console.log("[E2E] Submitting signup form");
   await page.simulateInputsSignupModal(email, PASSWORD);
 
+  console.log("[E2E] Waiting for profile or OTP modal");
+
+  const result = await page.driver.wait(async () => {
+    const profile = await page.driver.findElements(
+      By.css("input[placeholder='Enter First Name']")
+    );
+    if (profile.length > 0 && await profile[0].isDisplayed()) {
+      return "profile";
+    }
+    const otp = await page.driver.findElements(
+      By.css('input[aria-label^="Digit"]')
+    );
+    if (otp.length > 0 && await otp[0].isDisplayed()) {
+      return "otp";
+    }
+    return false;
+  }, 30000);
+  if (result === "otp") {
+    throw new Error(
+      `OTP modal appeared instead of profile modal. Check OTP_BYPASS configuration. Generated email: ${email}`
+    );
+  }
+  console.log("[E2E] Profile modal appeared");
   await page.getCompleteYourProfileModalElements();
   await checkCompleteProfileModalElementsLoaded(page);
+
   return email;
 }
 
@@ -320,10 +352,13 @@ describe("Sign up", () => {
     const lastName = "Doe";
 
     const page = new Webpage(driver);
+    console.log("[E2E] Starting SGNUP-01");
     await signUpToProfileModal(page);
+    console.log("[E2E] Filling out profile");
     await page.simulateInputsCompleteYourProfileModal(firstName, lastName, generateIdNumber(), COLLEGE);
-
+    console.log("[E2E] Waiting for landing page");
     await page.driver.wait(until.urlContains("landing"), TIMEOUT);
+    console.log("[E2E] Successfully reached /landing");
   });
 
   // SGNUP-04
