@@ -242,7 +242,7 @@ function generateEmail(domain: string): string {
   return `testacc_${Date.now()}_${Math.floor(Math.random() * 1e6)}${domain}`;
 }
 
-/** 8-digit ID starting with 99, so it cannot clash with real student IDs. */
+/** 8-digit ID starting with 12, so it cannot clash with real student IDs. */
 function generateIdNumber(): string {
   let id = "12";
   for (let i = 2; i < 8; i++) {
