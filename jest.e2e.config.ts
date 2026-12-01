@@ -7,7 +7,7 @@ const createJestConfig = nextJest({ dir: './' })
 const config: Config = {
   testEnvironment: 'node',
   testMatch: ['<rootDir>/tests/e2e/**/*.e2e.test.ts'],
-  testTimeout: 90_000, // a browser test is slow: page loads, login, redirects
+  testTimeout: 120_000, // a browser test is slow: page loads, login, redirects
   maxWorkers: 1, // one browser at a time
   moduleNameMapper: {
     '^@/src/(.*)$': '<rootDir>/src/$1',
