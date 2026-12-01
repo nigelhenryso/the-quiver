@@ -66,8 +66,8 @@ jobs:
 
       - name: Run Backend Signup API Tests
         run: |
-          pnpm exec newman run tests/unit/Signup.postman_collection.json \
-            -e tests/unit/Signup.ci.postman_environment.json \
+          pnpm exec newman run tests/unit/Signup.backend.postman_collection.json \
+            -e tests/unit/Signup.backend.postman_environment.json \
             --env-var "baseUrl=http://localhost:3000" \
             --env-var "supabaseUrl=${{ secrets.TEST_SUPABASE_URL }}" \
             --env-var "anonKey=${{ secrets.TEST_SUPABASE_KEY }}" \
