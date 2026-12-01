@@ -6,14 +6,6 @@ import type { PreparedProduct } from "@/src/services/createProduct";
 import type { InventoryStockChange, InventoryStockMode } from "@/src/types/Inventory";
 
 export async function saveInventoryProduct(listing: PreparedProduct) {
-  if (!listing.edit_id && listing.is_active && (listing.preorder_start_date || listing.preorder_end_date)) {
-    return {
-      data: null,
-      error: { code: "22023", message: "Save pre-order products as unpublished." },
-      status: 400,
-    };
-  }
-
   const supabase = await createClient();
   const rpc = listing.edit_id ? "edit_inventory_product" : "create_inventory_product";
   const { data, error, status } = await supabase.rpc(rpc, { listing });

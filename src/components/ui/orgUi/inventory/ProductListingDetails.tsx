@@ -32,12 +32,10 @@ function countStock(variant: VariantFields) {
   return stockSizes(variant).reduce((total, size) => total + (Number(variant.stock.get(size)) || 0), 0);
 }
 
-export default function ProductListingDetails({ variants, setVariants, existing, preOrder, onPreOrderChange }: {
+export default function ProductListingDetails({ variants, setVariants, existing }: {
   variants: VariantFields[];
   setVariants: Dispatch<SetStateAction<VariantFields[]>>;
   existing?: EditableProduct;
-  preOrder: boolean;
-  onPreOrderChange: (checked: boolean) => void;
 }) {
   const hasVariants = variants.length > 0;
   const totalStock = variants.reduce((total, variant) => total + countStock(variant), 0);
@@ -104,7 +102,7 @@ export default function ProductListingDetails({ variants, setVariants, existing,
             </div>
           )}
           <div className="max-w-[720px] space-y-4 sm:ml-9">
-            <PreOrderSwitch existing={existing} checked={preOrder} onCheckedChange={onPreOrderChange} />
+            <PreOrderSwitch existing={existing} />
             <ListingSwitch id="org-exclusive" label="Org-Exclusive" defaultChecked={existing?.is_for_members_only}>
               Make the product available to organization members only.
             </ListingSwitch>
@@ -129,11 +127,7 @@ function ListingInput({ id, label, required, disabled, currency, rowClassName = 
   );
 }
 
-function PreOrderSwitch({ existing, checked, onCheckedChange }: {
-  existing?: EditableProduct;
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
+function PreOrderSwitch({ existing }: { existing?: EditableProduct }) {
   const initialStart = existing?.preorder_start_date;
   const initialEnd = existing?.preorder_end_date;
   const [startDate, setStartDate] = useState(initialStart ?? "");
@@ -148,8 +142,7 @@ function PreOrderSwitch({ existing, checked, onCheckedChange }: {
     <ListingSwitch
       id="pre-order"
       label="Pre-Order"
-      checked={checked}
-      onCheckedChange={onCheckedChange}
+      defaultChecked={Boolean(initialStart && initialEnd)}
       disabled={live}
       showDisabledDetails={live}
       details={
@@ -182,19 +175,16 @@ function PreOrderDateField({ label, ...input }: ComponentPropsWithoutRef<"input"
   );
 }
 
-function ListingSwitch({ id, label, children, details, defaultChecked = false, checked: controlledChecked, onCheckedChange, disabled = false, showDisabledDetails = false }: {
+function ListingSwitch({ id, label, children, details, defaultChecked = false, disabled = false, showDisabledDetails = false }: {
   id: string;
   label: string;
   children: ReactNode;
   details?: ReactNode;
   defaultChecked?: boolean;
-  checked?: boolean;
-  onCheckedChange?: (checked: boolean) => void;
   disabled?: boolean;
   showDisabledDetails?: boolean;
 }) {
-  const [localChecked, setLocalChecked] = useState(defaultChecked);
-  const checked = controlledChecked ?? localChecked;
+  const [checked, setChecked] = useState(defaultChecked);
   const detailsId = details && (checked || showDisabledDetails) ? `${id}-details` : undefined;
 
   return (
@@ -211,7 +201,7 @@ function ListingSwitch({ id, label, children, details, defaultChecked = false, c
             role="switch"
             checked={checked}
             disabled={disabled}
-            onChange={(event) => (onCheckedChange ?? setLocalChecked)(event.target.checked)}
+            onChange={(event) => setChecked(event.target.checked)}
             aria-labelledby={`${id}-label`}
             aria-describedby={`${id}-description`}
             aria-controls={detailsId}
