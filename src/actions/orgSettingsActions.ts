@@ -8,6 +8,8 @@ import {
   changePasswordSchema,
   memberListSchema,
   orgProfileSchema,
+  ORG_BANNER_MAX_BYTES,
+  ORG_BANNER_TYPES,
   type ChangePasswordInput,
   type MemberRowInput,
   type OrgProfileInput,
@@ -49,6 +51,7 @@ export async function updateOrgProfile(input: OrgProfileInput): Promise<Settings
     return { ok: false, message: "Couldn't save your changes. Try again." };
   }
   revalidatePath("/orgProfile");
+  revalidatePath(`/organizations/${orgId}`);
   return { ok: true, message: "Profile saved." };
 }
 
@@ -85,7 +88,48 @@ export async function setOrgLogo(path: string | null): Promise<SettingsResult> {
   if (oldFiles.length) await supabase.storage.from(PRODUCT_MEDIA_BUCKET).remove(oldFiles);
 
   revalidatePath("/orgProfile");
+  revalidatePath(`/organizations/${orgId}`);
   return { ok: true, message: path ? "Logo updated." : "Logo removed." };
+}
+
+export async function setOrgBanner(path: string | null): Promise<SettingsResult> {
+  const { supabase, orgId } = await currentOrg();
+  if (!orgId) return { ok: false, message: "Please log in with an organization account." };
+
+  const prefix = `${orgId}/org-banner/`;
+  const storage = supabase.storage.from(PRODUCT_MEDIA_BUCKET);
+  if (path !== null) {
+    if (typeof path !== "string" || !path.startsWith(prefix) || !/^[a-f0-9-]+\.(png|jpg|webp)$/.test(path.slice(prefix.length))) {
+      return { ok: false, message: "That banner upload isn't available." };
+    }
+    const { data: file } = await storage.info(path);
+    const mime = file?.contentType ?? file?.metadata?.mimetype;
+    const size = file?.size ?? file?.metadata?.size;
+    if (!mime || !Object.hasOwn(ORG_BANNER_TYPES, mime) || !size || size > ORG_BANNER_MAX_BYTES) {
+      return { ok: false, message: "Choose a PNG, JPG, or WebP image up to 5MB." };
+    }
+  }
+
+  const { data: current, error: readError } = await supabase.from(ORGANIZATION_TABLE)
+    .select("banner_url").eq("organization_id", orgId).maybeSingle<{ banner_url: string | null }>();
+  if (readError || !current) return { ok: false, message: "Couldn't load your banner. Try again." };
+
+  const previous = current.banner_url;
+  const next = path ? `${PRODUCT_MEDIA_BUCKET}/${path}` : null;
+  if (previous !== next) {
+    const update = supabase.from(ORGANIZATION_TABLE).update({ banner_url: next }).eq("organization_id", orgId);
+    const { data: saved, error } = await (previous === null ? update.is("banner_url", null) : update.eq("banner_url", previous))
+      .select("organization_id").maybeSingle();
+    if (error || !saved) return { ok: false, message: "Couldn't save your banner. Refresh and try again." };
+    if (previous?.startsWith(`${PRODUCT_MEDIA_BUCKET}/${prefix}`)) {
+      const { error: cleanupError } = await storage.remove([previous.slice(PRODUCT_MEDIA_BUCKET.length + 1)]);
+      if (cleanupError) console.error("Could not remove old organization banner", cleanupError);
+    }
+  }
+
+  revalidatePath("/orgProfile");
+  revalidatePath(`/organizations/${orgId}`);
+  return { ok: true, message: path ? "Banner updated." : "Banner removed." };
 }
 
 /**
