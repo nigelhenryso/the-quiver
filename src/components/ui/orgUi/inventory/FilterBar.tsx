@@ -135,6 +135,7 @@ export default function FilterBar({
         onToggle={(s) =>
           onChange({ ...value, stock: toggleIn(stockStatuses, value.stock, s as StockStatus) })
         }
+        onToggleAll={(selectAll) => onChange({ ...value, stock: selectAll ? [...stockStatuses] : [] })}
       />
 
       {/* sales performance (sort) */}
