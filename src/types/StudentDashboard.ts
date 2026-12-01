@@ -6,8 +6,9 @@ export type HomeProduct = {
   reviewCount?: number;
   price: number;
   imgDir: string | null;
-  /** Pre-order products don't have a product details page. */
   isPreOrder?: boolean;
+  /** Today (Manila) is within the product's pre-order start–end dates. */
+  isPreOrderOpen?: boolean;
 };
 
 export type HomeOrgProducts = {

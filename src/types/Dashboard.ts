@@ -2,17 +2,18 @@ import type { OrderStatus } from "./enums";
 
 // shapes the org dashboard components read (built by orgDashboardService)
 
-export type SalesPeriod = "Weekly" | "Monthly" | "Yearly";
+/** Period filter on the dashboard stat cards. */
+export const DASHBOARD_PERIODS = ["Daily", "Weekly", "Monthly", "Termly", "Yearly", "All-Time"] as const;
+export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
 
 export type DashboardStats = {
   pendingPaymentVerification: number; // Pending orders that already have a payment
   pendingClaim: number; // R4P orders
 };
 
-export type MonthlyCompletion = {
-  month: string; // ex: "November 2026"
-  completed: number; // Claimed orders placed that month
-  total: number; // all orders placed that month
+export type Completion = {
+  completed: number; // Claimed orders placed in the period
+  total: number; // all orders placed in the period
 };
 
 export type RecentOrder = {
@@ -29,7 +30,7 @@ export type RecentOrder = {
 export type OrgDashboard = {
   orgName: string;
   stats: DashboardStats;
-  salesByPeriod: Record<SalesPeriod, number>;
-  completionByMonth: MonthlyCompletion[]; // newest first, first = this month
+  salesByPeriod: Record<DashboardPeriod, number>;
+  completionByPeriod: Record<DashboardPeriod, Completion>;
   recentOrders: RecentOrder[];
 };

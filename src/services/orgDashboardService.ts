@@ -4,13 +4,14 @@ import {
   ORDER_TABLE,
   ORGANIZATION_TABLE,
 } from "@/src/lib/supabase/tables";
-import type { OrderStatus } from "@/src/types/enums";
-import type { MonthlyCompletion, OrgDashboard, RecentOrder } from "@/src/types/Dashboard";
+import type { OrderStatus, ProductSize } from "@/src/types/enums";
+import { DASHBOARD_PERIODS, type Completion, type DashboardPeriod, type OrgDashboard, type RecentOrder } from "@/src/types/Dashboard";
+import { manilaDateKey, termBounds } from "@/src/lib/sales";
 import type { ProductImage } from "@/src/types/ProductImage";
+import { DEFAULT_VARIANT_NAME } from "@/src/types/ProductVariant";
 import { resolveProductMedia } from "./productMedia";
 
-const TIME_ZONE = "Asia/Manila";
-const MONTHS_SHOWN = 4; 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const RECENT_ORDERS = 5;
 
 export type LineRow = {
@@ -18,12 +19,11 @@ export type LineRow = {
   quantity: number;
   total_cost: number;
   Inventory: {
-    ProductVariantCombination: {
+    ProductVariant: {
+      name: string;
+      size: ProductSize | null;
       image_url: string | null;
       Product: { name: string; organization_id: string; ProductImage: Pick<ProductImage, "image_url" | "position">[] } | null;
-      CombinationOption: {
-        VariantOption: { name: string | null; VariantTypes: { name: string } | null } | null;
-      }[];
     } | null;
   } | null;
 };
@@ -36,20 +36,24 @@ type OrderRow = {
   Payment: { amount: number; made_at: string; PaymentMode: { name: string } | null }[];
 };
 
-function manilaYearMonth(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, year: "numeric", month: "numeric" })
-    .formatToParts(date);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  return { year: get("year"), month: get("month") };
+/**
+ * Inclusive Manila "YYYY-MM-DD" bounds of each dashboard period (null = open).
+ * Weekly = today and the 6 days before; Termly = the current term (same terms as the Sales page).
+ */
+function periodBounds(now: Date): Record<DashboardPeriod, { from: string | null; to: string | null }> {
+  const today = manilaDateKey(now);
+  return {
+    Daily: { from: today, to: today },
+    Weekly: { from: manilaDateKey(new Date(now.getTime() - 6 * DAY_MS)), to: today },
+    Monthly: { from: `${today.slice(0, 7)}-01`, to: `${today.slice(0, 7)}-31` },
+    Termly: termBounds(today),
+    Yearly: { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` },
+    "All-Time": { from: null, to: null },
+  };
 }
 
-function monthLabel(year: number, month: number) {
-  return new Date(Date.UTC(year, month - 1, 15)).toLocaleString("en-US", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
+const inBounds = (key: string, bounds: { from: string | null; to: string | null }) =>
+  (!bounds.from || key >= bounds.from) && (!bounds.to || key <= bounds.to);
 
 const capitalize = (text: string) => text.trim().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
 
@@ -61,11 +65,12 @@ export const productName = (name: string) => capitalize(name.replace(/(\w)\s+-\s
  * @returns a string that contains the product name along with the variant(s) and the quantity ordered
  */
 
-function variantName(option: { name: string | null; VariantTypes: { name: string } | null }) {
-  const name = option.name?.trim();
-  if (!name) return null;
-  const type = option.VariantTypes?.name?.trim();
-  return type ? `${capitalize(type)}: ${capitalize(name)}` : capitalize(name);
+/** Variant name (unless it's the default variant) and size, ex: ["Blue", "M"]. */
+export function variantParts(variant: { name: string; size: ProductSize | null } | null | undefined) {
+  if (!variant) return [];
+  const name = variant.name.trim();
+  return [name && name !== DEFAULT_VARIANT_NAME ? capitalize(name) : null, variant.size]
+    .filter((part): part is string => Boolean(part));
 }
 
 /**
@@ -75,13 +80,9 @@ function variantName(option: { name: string | null; VariantTypes: { name: string
  */
 
 export function lineLabel(line: LineRow) {
-  const combo = line.Inventory?.ProductVariantCombination;
-  const name = productName(combo?.Product?.name ?? "Item");
-  const variant = (combo?.CombinationOption ?? [])
-    .map((o) => (o.VariantOption ? variantName(o.VariantOption) : null))
-    .filter((v): v is string => Boolean(v))
-    .sort() 
-    .join(", ");
+  const variantRow = line.Inventory?.ProductVariant;
+  const name = productName(variantRow?.Product?.name ?? "Item");
+  const variant = variantParts(variantRow).join(" / ");
   return `${name}${variant ? ` - ${variant}` : ""} - ${line.quantity}x`;
 }
 
@@ -92,11 +93,11 @@ export function lineLabel(line: LineRow) {
  */
 
 export function lineImage(line: LineRow) {
-  const combo = line.Inventory?.ProductVariantCombination;
+  const variant = line.Inventory?.ProductVariant;
   return (
-    combo?.image_url ??
-    combo?.Product?.ProductImage.find((image) => image.position === 0)?.image_url ??
-    combo?.Product?.ProductImage[0]?.image_url ??
+    variant?.image_url ??
+    variant?.Product?.ProductImage.find((image) => image.position === 0)?.image_url ??
+    variant?.Product?.ProductImage[0]?.image_url ??
     null
   );
 }
@@ -118,7 +119,7 @@ export async function getOrgDashboard(
     supabase
       .from(ORDER_INVENTORY_TABLE)
       .select(
-        "order_id, quantity, total_cost, Inventory(ProductVariantCombination(image_url, Product(name, organization_id, ProductImage(image_url, position)), CombinationOption(VariantOption(name, VariantTypes(name)))))",
+        "order_id, quantity, total_cost, Inventory(ProductVariant(name, size, image_url, Product(name, organization_id, ProductImage(image_url, position))))",
       )
       .returns<LineRow[]>(),
   ]); //returns everyhing in a row mapped down to variant types, variant images, variant option, product image, product name, and organization the belong to
@@ -128,7 +129,7 @@ export async function getOrgDashboard(
 
   const linesByOrder = new Map<string, LineRow[]>();
   for (const line of lineData ?? []) {
-    if (line.Inventory?.ProductVariantCombination?.Product?.organization_id !== orgId) continue;
+    if (line.Inventory?.ProductVariant?.Product?.organization_id !== orgId) continue;
     const list = linesByOrder.get(line.order_id) ?? [];
     list.push(line);
     linesByOrder.set(line.order_id, list); //returns the orders that belong to the org in the session
@@ -155,33 +156,20 @@ export async function getOrgDashboard(
     pendingClaim: orders.filter((o) => o.status === "R4P" || o.status === "Unclaimed").length, //number of ready for pick up orders
   };
 
-  const current = manilaYearMonth(now);
-  const completionByMonth: MonthlyCompletion[] = Array.from({ length: MONTHS_SHOWN }, (_, i) => {
-    const d = new Date(Date.UTC(current.year, current.month - 1 - i, 1));
-    const year = d.getUTCFullYear();
-    const month = d.getUTCMonth() + 1;
-    const inMonth = orders.filter((o) => {
-      const ym = manilaYearMonth(new Date(o.placed_at));
-      return ym.year === year && ym.month === month;
-    });
-    return {
-      month: monthLabel(year, month),
-      completed: inMonth.filter((o) => o.status === "Claimed").length,
-      total: inMonth.length,
-    };
-  });
-
-  const weekAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-  const salesByPeriod = { Weekly: 0, Monthly: 0, Yearly: 0 };
+  const bounds = periodBounds(now);
+  const salesByPeriod = Object.fromEntries(DASHBOARD_PERIODS.map((p) => [p, 0])) as Record<DashboardPeriod, number>;
+  const completionByPeriod = Object.fromEntries(
+    DASHBOARD_PERIODS.map((p) => [p, { completed: 0, total: 0 }]),
+  ) as Record<DashboardPeriod, Completion>;
   for (const o of orders) {
-    if (o.Payment.length === 0) continue;
-    const total = orgTotal(o.order_id);
-    const placed = new Date(o.placed_at);
-    const ym = manilaYearMonth(placed);
-    if (placed.getTime() >= weekAgo) salesByPeriod.Weekly += total;
-    if (ym.year === current.year) {
-      salesByPeriod.Yearly += total;
-      if (ym.month === current.month) salesByPeriod.Monthly += total;
+    const key = manilaDateKey(o.placed_at);
+    const paid = o.Payment.length > 0;
+    const total = paid ? orgTotal(o.order_id) : 0;
+    for (const period of DASHBOARD_PERIODS) {
+      if (!inBounds(key, bounds[period])) continue;
+      completionByPeriod[period].total += 1;
+      if (o.status === "Claimed") completionByPeriod[period].completed += 1;
+      if (paid) salesByPeriod[period] += total;
     }
   }
 
@@ -207,7 +195,7 @@ export async function getOrgDashboard(
     orgName: org.acronym || org.name,
     stats,
     salesByPeriod,
-    completionByMonth,
+    completionByPeriod,
     recentOrders,
   };
 }

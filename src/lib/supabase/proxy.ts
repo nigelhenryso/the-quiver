@@ -79,7 +79,9 @@ export async function updateSession(request: NextRequest) {
     pathname !== "/" &&
     !user &&
     !pathname.startsWith("/login") &&
-    !pathname.startsWith("/auth")
+    !pathname.startsWith("/auth") &&
+    // Payment-provider webhooks have no session; the handler verifies with the provider itself.
+    !pathname.startsWith("/api/webhooks/")
   ) {
     // no user, potentially respond by redirecting the user to the login page
     return redirectTo("/");
