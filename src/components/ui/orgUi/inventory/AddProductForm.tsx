@@ -72,8 +72,6 @@ export default function AddProductForm({ categories, showListingDetails = false,
   const [activeSection, setActiveSection] = useState<string>(sections[0].id);
   const [coverError, setCoverError] = useState(false);
   const [notice, setNotice] = useState("");
-  const [preOrder, setPreOrder] = useState(Boolean(existing?.preorder_start_date && existing.preorder_end_date));
-  const publishBlocked = !existing && preOrder;
   const [variants, setVariants] = useState<VariantFields[]>(() => existing?.variants.map((row) => ({
     ...row, image: null, stock: new Map(Object.entries(row.stock)),
   })) ?? []);
@@ -152,11 +150,6 @@ export default function AddProductForm({ categories, showListingDetails = false,
     const form = event.currentTarget;
     const formData = new FormData(form);
     const submitAction = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
-    const creatingPreOrder = !existing && formData.has("pre-order");
-    if (!pendingProduct.current && creatingPreOrder && submitAction === "published") {
-      setNotice("Save pre-order products as unpublished.");
-      return;
-    }
     if (!images[0] && (!existing || existing.images.length > 0 || images.some(Boolean))) {
       setCoverError(true);
       coverGroup.current?.querySelector("button")?.focus();
@@ -183,7 +176,8 @@ export default function AddProductForm({ categories, showListingDetails = false,
       }
     }
     const published = Boolean(existing?.is_active)
-      || (!creatingPreOrder && (submitAction === "published" || (!existing && submitAction !== "unpublished")));
+      || submitAction === "published"
+      || (!existing && submitAction !== "unpublished");
     savingRef.current = true;
     setSaving(true);
     setNotice("Saving your product…");
@@ -409,7 +403,7 @@ export default function AddProductForm({ categories, showListingDetails = false,
         </aside>
         <fieldset disabled={saving || saveUnconfirmed} className={productFormSectionsClass}>
           {basicInformation}
-          <ProductListingDetails variants={variants} setVariants={setVariants} existing={existing} preOrder={preOrder} onPreOrderChange={setPreOrder} />
+          <ProductListingDetails variants={variants} setVariants={setVariants} existing={existing} />
         </fieldset>
       </div>
       <div className="sticky bottom-0 z-40 border-t border-[#D9E1EB] bg-white shadow-[0_-2px_6px_rgba(0,0,0,0.08)]">
@@ -426,7 +420,7 @@ export default function AddProductForm({ categories, showListingDetails = false,
               {existing ? "Save Changes" : "Save as Unpublished"}
             </button>
           )}
-          <button type="submit" value="published" disabled={checkingVideo || saving || (publishBlocked && !saveUnconfirmed)} className="rounded-[6px] bg-[#008A58] px-3 py-2 text-[13px] font-bold text-white hover:bg-[#006B44] disabled:opacity-60">
+          <button type="submit" value="published" disabled={checkingVideo || saving} className="rounded-[6px] bg-[#008A58] px-3 py-2 text-[13px] font-bold text-white hover:bg-[#006B44] disabled:opacity-60">
             {saving ? "Saving…" : saveUnconfirmed ? "Retry Save" : existing?.is_active ? "Save Changes" : "Save and Publish"}
           </button>
         </div>
