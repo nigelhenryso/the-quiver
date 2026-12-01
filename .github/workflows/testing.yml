@@ -74,7 +74,7 @@ jobs:
             --env-var "serviceRoleKey=${{ secrets.SERVICE_ROLE_KEY }}" \
             --env-var "password=${{ secrets.TEST_PASSWORD }}" \
             --env-var "seededStudentEmail=${{ secrets.SEEDED_STUDENT_EMAIL }}" \
-            --env-var "usedIdNumber=${{ secrets.TEST_ID_NUMBERR }}"
+            --env-var "usedIdNumber=${{ secrets.TEST_USED_ID_NUMBERR }}"
 
 
       - name: Install Chrome
