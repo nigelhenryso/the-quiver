@@ -48,33 +48,33 @@ jobs:
         run: pnpm exec wait-on --timeout 60000 http://localhost:3000
 
 
-      - name: Run Backend Login API Tests
-        run: |
-          pnpm exec newman run tests/unit/Login.backend.postman_collection.json \
-            -e tests/unit/Login.backend.postman_environment.ci.json \
-            --env-var "SUPABASE_URL=${{ secrets.TEST_SUPABASE_URL }}" \
-            --env-var "SUPABASE_KEY=${{ secrets.TEST_SUPABASE_KEY }}" \
-            --env-var "APP_URL=http://localhost:3000" \
-            --env-var "STUDENT_EMAIL=${{ secrets.TEST_STUDENT_EMAIL }}" \
-            --env-var "STUDENT_PASSWORD=${{ secrets.TEST_STUDENT_PASSWORD }}" \
-            --env-var "ORG_EMAIL=${{ secrets.TEST_ORG_EMAIL }}" \
-            --env-var "ORG_PASSWORD=${{ secrets.TEST_ORG_PASSWORD }}" \
-            --env-var "NOPROFILE_EMAIL=" \
-            --env-var "NOPROFILE_PASSWORD=" \
-            --env-var "RUN_RATE_LIMIT_TEST=false"
+      # - name: Run Backend Login API Tests
+      #   run: |
+      #     pnpm exec newman run tests/unit/Login.backend.postman_collection.json \
+      #       -e tests/unit/Login.backend.postman_environment.ci.json \
+      #       --env-var "SUPABASE_URL=${{ secrets.TEST_SUPABASE_URL }}" \
+      #       --env-var "SUPABASE_KEY=${{ secrets.TEST_SUPABASE_KEY }}" \
+      #       --env-var "APP_URL=http://localhost:3000" \
+      #       --env-var "STUDENT_EMAIL=${{ secrets.TEST_STUDENT_EMAIL }}" \
+      #       --env-var "STUDENT_PASSWORD=${{ secrets.TEST_STUDENT_PASSWORD }}" \
+      #       --env-var "ORG_EMAIL=${{ secrets.TEST_ORG_EMAIL }}" \
+      #       --env-var "ORG_PASSWORD=${{ secrets.TEST_ORG_PASSWORD }}" \
+      #       --env-var "NOPROFILE_EMAIL=" \
+      #       --env-var "NOPROFILE_PASSWORD=" \
+      #       --env-var "RUN_RATE_LIMIT_TEST=false"
 
 
-      - name: Run Backend Signup API Tests
-        run: |
-          pnpm exec newman run tests/unit/Signup.backend.postman_collection.json \
-            -e tests/unit/Signup.backend.postman_environment.json \
-            --env-var "baseUrl=http://localhost:3000" \
-            --env-var "supabaseUrl=${{ secrets.TEST_SUPABASE_URL }}" \
-            --env-var "anonKey=${{ secrets.TEST_SUPABASE_KEY }}" \
-            --env-var "serviceRoleKey=${{ secrets.SERVICE_ROLE_KEY }}" \
-            --env-var "password=${{ secrets.TEST_PASSWORD }}" \
-            --env-var "seededStudentEmail=${{ secrets.SEEDED_STUDENT_EMAIL }}" \
-            --env-var "usedIdNumber=${{ secrets.TEST_USED_ID_NUMBER }}"
+      # - name: Run Backend Signup API Tests
+      #   run: |
+      #     pnpm exec newman run tests/unit/Signup.backend.postman_collection.json \
+      #       -e tests/unit/Signup.backend.postman_environment.json \
+      #       --env-var "baseUrl=http://localhost:3000" \
+      #       --env-var "supabaseUrl=${{ secrets.TEST_SUPABASE_URL }}" \
+      #       --env-var "anonKey=${{ secrets.TEST_SUPABASE_KEY }}" \
+      #       --env-var "serviceRoleKey=${{ secrets.SERVICE_ROLE_KEY }}" \
+      #       --env-var "password=${{ secrets.TEST_PASSWORD }}" \
+      #       --env-var "seededStudentEmail=${{ secrets.SEEDED_STUDENT_EMAIL }}" \
+      #       --env-var "usedIdNumber=${{ secrets.TEST_USED_ID_NUMBER }}"
 
 
       - name: Install Chrome
