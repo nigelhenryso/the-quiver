@@ -57,6 +57,17 @@ jobs:
            USED_ID_NUMBER: ${{ secrets.TEST_ID_NUMBER }}
            BASE_URL: ${{ secrets.E2E_BASE_URL }}
            PASSWORD: ${{ secrets.TEST_PASSWORD }}
+           #Login Postman
+           SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+           SUPABASE_KEY: ${{ secrets.TEST_SUPABASE_KEY }}
+           APP_URL: ${{ secrets.APP_URL }}
+           STUDENT_EMAIL: ${{ secrets.TEST_STUDENT_EMAIL }}
+           STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
+           ORG_EMAIL: ${{ secrets.TEST_ORG_EMAIL }}
+           ORG_PASSWORD: ${{ secrets.TEST_ORG_PASSWORD }}
+           NOPROFILE_EMAIL: ''
+           NOPROFILE_PASSWORD: ''
+           RUN_RATE_LIMIT_TEST: false
 
       - name: Install Chrome
         uses: browser-actions/setup-chrome@v1
