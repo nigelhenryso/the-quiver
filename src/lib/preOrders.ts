@@ -13,5 +13,14 @@ export function isPreOrderOpen(
   return Boolean(start && start <= today && (!end || today <= end));
 }
 
+/** Includes upcoming schedules and older catalog pre-orders without a start date. */
+export function isCatalogPreOrder(
+  dates: { preorder_start_date: string | null; preorder_end_date: string | null; has_catalog_preorder?: boolean },
+  today = manilaToday(),
+) {
+  const end = dates.preorder_end_date?.slice(0, 10);
+  return Boolean((dates.preorder_start_date || dates.has_catalog_preorder) && (!end || today <= end));
+}
+
 /** Most a student can pre-order of one option at a time. */
 export const PREORDER_MAX_QUANTITY = 10;

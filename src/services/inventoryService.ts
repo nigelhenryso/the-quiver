@@ -57,7 +57,7 @@ export async function getOrgInventory(
     supabase
       .from(PRODUCT_TABLE)
       .select(`
-        product_id, name, price, is_active, preorder_start_date, preorder_end_date,
+        product_id, name, price, is_active, preorder_start_date, preorder_end_date, has_catalog_preorder,
         Category (name),
         ProductImage (image_url)
       `)
