@@ -5,15 +5,16 @@ import type { ListingStatus } from "@/src/types/Inventory";
 const stockColors = {
   in: "border-[#9EE2C0] bg-[#E9FBF2] text-[#008A58]",
   out: "border-[#F2A9B3] bg-[#FFE8EB] text-[#C4112F]",
+  preorder: "border-[#DDD0FF] bg-[#F4F0FF] text-[#6D28D9]",
 } as const;
 
-export function StockBadge({ stock }: { stock: number }) {
-  const status = getStockStatus(stock);
+export function StockBadge({ stock, listingStatus }: { stock: number; listingStatus: ListingStatus }) {
+  const status = getStockStatus(stock, listingStatus);
   return (
     <span
       className={`${lato.className} inline-block whitespace-nowrap rounded-[6px] border px-2 py-[3px] text-[12px] font-bold ${stockColors[status]}`}
     >
-      {stockStatusLabel[status]} ({stock})
+      {stockStatusLabel[status]}{status !== "preorder" && ` (${stock})`}
     </span>
   );
 }

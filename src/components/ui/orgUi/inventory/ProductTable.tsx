@@ -125,7 +125,7 @@ export default function ProductTable({
                 {formatPhp(p.price)}
               </p>
               <div>
-                <StockBadge stock={p.stock} />
+                <StockBadge stock={p.stock} listingStatus={p.status} />
               </div>
               <Performance sales={p.sales} />
               <p className={`${lato.className} text-[13px] text-[#1E3A2C]`}>
@@ -197,7 +197,7 @@ export default function ProductTable({
                         {formatPhp(v.price)}
                       </p>
                       <div>
-                        <StockBadge stock={v.stock} />
+                        <StockBadge stock={v.stock} listingStatus={p.status} />
                       </div>
                       <Performance sales={v.sales} />
                     </div>

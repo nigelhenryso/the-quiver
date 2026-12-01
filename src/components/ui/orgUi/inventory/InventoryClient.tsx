@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { supabase } from "@/src/lib/supabase/client";
 import { PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import ConfirmModal, { type ModalMode } from "./ConfirmModal";
-import FilterBar, { defaultFilters, type Filters } from "./FilterBar";
+import FilterBar, { defaultFilters, type Filters, type PerformanceSort } from "./FilterBar";
 import PageNav from "./PageNav";
 import ProductTable, { type StockSort } from "./ProductTable";
 import StockDialog from "./StockDialog";
@@ -37,6 +37,7 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
   const initialFilters = { ...defaultFilters, categories: [...categoryCounts.keys()] };
   const [draft, setDraft] = useState<Filters>(initialFilters);
   const [applied, setApplied] = useState<Filters>(initialFilters);
+  const [performance, setPerformance] = useState<PerformanceSort>("default");
   const [stockSort, setStockSort] = useState<StockSort>(null);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -68,10 +69,10 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
     live: 0,
     unpublished: 0,
   };
-  const stockCounts: Record<StockStatus, number> = { in: 0, out: 0 };
+  const stockCounts: Record<StockStatus, number> = { in: 0, out: 0, preorder: 0 };
   for (const product of products) {
     tabCounts[product.status]++;
-    stockCounts[getStockStatus(product.stock)]++;
+    stockCounts[getStockStatus(product.stock, product.status)]++;
   }
 
   // ---------- filter + sort + paginate ----------
@@ -80,7 +81,7 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
     const rows = products.filter((p) => {
       if (tab !== "all" && p.status !== tab) return false;
       if (!getProductCategories(p).some((category) => applied.categories.includes(category))) return false;
-      if (!applied.stock.includes(getStockStatus(p.stock))) return false;
+      if (!applied.stock.includes(getStockStatus(p.stock, p.status))) return false;
       if (q) {
         const haystack = [p.name, p.productId, ...p.variants.flatMap((v) => v.options.map(({ label }) => label))]
           .join(" ")
@@ -90,14 +91,13 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
       return true;
     });
 
-    // clicking the Stock header wins over the Sales Performance dropdown
     if (stockSort) {
       rows.sort((a, b) => (stockSort === "asc" ? a.stock - b.stock : b.stock - a.stock));
-    } else if (applied.performance !== "default") {
-      rows.sort((a, b) => (applied.performance === "sales-asc" ? a.sales - b.sales : b.sales - a.sales));
+    } else if (performance !== "default") {
+      rows.sort((a, b) => (performance === "sales-asc" ? a.sales - b.sales : b.sales - a.sales));
     }
     return rows;
-  }, [products, tab, applied, stockSort]);
+  }, [products, tab, applied, performance, stockSort]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / INVENTORY_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -173,7 +173,7 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
         .from(PRODUCT_TABLE)
         .update({ is_active: publish })
         .in("product_id", modal.ids)
-        .select("product_id, is_active, preorder_start_date, preorder_end_date")
+        .select("product_id, is_active, preorder_start_date, preorder_end_date, has_catalog_preorder")
         .overrideTypes<({ product_id: string } & ListingSchedule)[], { merge: false }>();
       if (error) throw error;
 
@@ -221,11 +221,18 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
   const resetFilters = () => {
     setDraft(initialFilters);
     setApplied(initialFilters);
+    setPerformance("default");
     setStockSort(null);
     setPage(1);
   };
   const cycleStockSort = () => {
+    setPerformance("default");
     setStockSort((s) => (s === null ? "asc" : s === "asc" ? "desc" : null));
+    setPage(1);
+  };
+  const changePerformance = (value: PerformanceSort) => {
+    setPerformance(value);
+    setStockSort(null);
     setPage(1);
   };
   const changeTab = (t: Tab) => {
@@ -265,6 +272,8 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
           onChange={setDraft}
           onApply={applyFilters}
           onReset={resetFilters}
+          performance={performance}
+          onPerformanceChange={changePerformance}
           categoryCounts={categoryCounts}
           stockCounts={stockCounts}
           total={products.length}

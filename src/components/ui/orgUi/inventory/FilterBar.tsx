@@ -13,16 +13,14 @@ export type Filters = {
   search: string;
   categories: string[];
   stock: StockStatus[]; // checked stock statuses (all checked = no filter)
-  performance: PerformanceSort;
 };
 
-export const stockStatuses: StockStatus[] = ["in", "out"];
+export const stockStatuses: StockStatus[] = ["in", "out", "preorder"];
 
 export const defaultFilters: Filters = {
   search: "",
   categories: [],
   stock: [...stockStatuses],
-  performance: "default",
 };
 
 const performanceOptions: { value: PerformanceSort; label: string }[] = [
@@ -36,6 +34,8 @@ type FilterBarProps = {
   onChange: (next: Filters) => void;
   onApply: () => void;
   onReset: () => void;
+  performance: PerformanceSort;
+  onPerformanceChange: (value: PerformanceSort) => void;
   categoryCounts: Map<string, number>;
   stockCounts: Record<StockStatus, number>;
   total: number;
@@ -59,6 +59,8 @@ export default function FilterBar({
   onChange,
   onApply,
   onReset,
+  performance,
+  onPerformanceChange,
   categoryCounts,
   stockCounts,
   total,
@@ -144,7 +146,7 @@ export default function FilterBar({
             className={dropdownTriggerClass}
           >
             <span id={performanceValueId} className="truncate">
-              {performanceOptions.find((option) => option.value === value.performance)?.label}
+              {performanceOptions.find((option) => option.value === performance)?.label}
             </span>
             <ChevronDown size={14} className="shrink-0 text-[#008A58]" aria-hidden />
           </DropdownMenu.Trigger>
@@ -155,8 +157,8 @@ export default function FilterBar({
               className={`${dropdownPanelClass} max-h-[min(16rem,var(--radix-dropdown-menu-content-available-height))] w-[var(--radix-dropdown-menu-trigger-width)]`}
             >
               <DropdownMenu.RadioGroup
-                value={value.performance}
-                onValueChange={(performance) => onChange({ ...value, performance: performance as PerformanceSort })}
+                value={performance}
+                onValueChange={(value) => onPerformanceChange(value as PerformanceSort)}
               >
                 {performanceOptions.map((option) => (
                   <DropdownMenu.RadioItem

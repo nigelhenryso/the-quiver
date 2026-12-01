@@ -38,5 +38,5 @@ export type InventoryStockChange = {
   variants: { variant_id: string; quantity: number }[];
 };
 
-export type StockStatus = "in" | "out";
+export type StockStatus = "in" | "out" | "preorder";
 export type ListingStatus = "preorder" | "unstocked" | "live" | "unpublished";
