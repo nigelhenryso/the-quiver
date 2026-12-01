@@ -3,7 +3,8 @@ name: Testing before push to dev
 on:
   push:
     branches:
-      - qa/sign
+      - qa/signup-tests
+      - dev
 
 jobs:
   build-and-test:
@@ -24,7 +25,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.13
           cache: pnpm
 
       - name: Install dependencies
