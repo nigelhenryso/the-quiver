@@ -52,11 +52,15 @@ jobs:
       - name: Run Selenium Tests
         run: pnpm test:e2e
         env:
-          NEXT_PUBLIC_SUPABASE_URL: 'http://localhost:54321'
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key'
-          TEST_STUDENT_EMAIL: 'yuan_panlilio@dlsu.edu.ph'
-          TEST_STUDENT_PASSWORD: 'Spongebob07*'
-          TEST_ORG_EMAIL: 'org1@dlsu.edu.ph'
-          TEST_ORG_PASSWORD: 'organization1'
-          E2E_BASE_URL: 'http://localhost:3000'
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          TEST_STUDENT_EMAIL: ${{ secrets.TEST_STUDENT_EMAIL }}
+          TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
+          TEST_ORG_EMAIL: ${{ secrets.TEST_ORG_EMAIL }}
+          TEST_ORG_PASSWORD: ${{ secrets.TEST_ORG_PASSWORD }}
+          E2E_BASE_URL: ${{ secrets.TEST_ORG_PASSWORD }}
           E2E_HEADED: false
+
+
+      - name: Run Backend API Tests
+        run: pnpm test:backend:ci

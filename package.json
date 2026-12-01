@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "test:unit": "jest tests/unit",
     "test:backend": "newman run tests/unit/Login.backend.postman_collection.json -e tests/unit/Login.backend.postman_environment.local.json",
+    "test:backend:ci": "newman run tests/unit/Login.backend.postman_collection.json -e tests/unit/Login.backend.postman_environment.ci.json",
     "test:e2e": "jest --config jest.e2e.config.ts"
   },
   "dependencies": {
