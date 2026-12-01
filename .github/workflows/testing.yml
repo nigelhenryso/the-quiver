@@ -47,8 +47,21 @@ jobs:
       - name: Wait for Next.js Server
         run: pnpm exec wait-on --timeout 60000 http://localhost:3000
 
+
       - name: Run Backend API Tests
-        run: pnpm test:backend:ci
+        run: |
+          pnpm exec newman run tests/unit/Login.backend.postman_collection.json \
+            -e tests/unit/Login.backend.postman_environment.ci.json \
+            --env-var "SUPABASE_URL=${{ secrets.TEST_SUPABASE_URL }}" \
+            --env-var "SUPABASE_KEY=${{ secrets.TEST_SUPABASE_KEY }}" \
+            --env-var "APP_URL=http://localhost:3000" \
+            --env-var "STUDENT_EMAIL=${{ secrets.TEST_STUDENT_EMAIL }}" \
+            --env-var "STUDENT_PASSWORD=${{ secrets.TEST_STUDENT_PASSWORD }}" \
+            --env-var "ORG_EMAIL=${{ secrets.TEST_ORG_EMAIL }}" \
+            --env-var "ORG_PASSWORD=${{ secrets.TEST_ORG_PASSWORD }}" \
+            --env-var "NOPROFILE_EMAIL=" \
+            --env-var "NOPROFILE_PASSWORD=" \
+            --env-var "RUN_RATE_LIMIT_TEST=false"
         env:
            NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
@@ -57,17 +70,7 @@ jobs:
            USED_ID_NUMBER: ${{ secrets.TEST_ID_NUMBER }}
            BASE_URL: ${{ secrets.E2E_BASE_URL }}
            PASSWORD: ${{ secrets.TEST_PASSWORD }}
-           #Login Postman
-           SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
-           SUPABASE_KEY: ${{ secrets.TEST_SUPABASE_KEY }}
-           APP_URL: ${{ secrets.APP_URL }}
-           STUDENT_EMAIL: ${{ secrets.TEST_STUDENT_EMAIL }}
-           STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
-           ORG_EMAIL: ${{ secrets.TEST_ORG_EMAIL }}
-           ORG_PASSWORD: ${{ secrets.TEST_ORG_PASSWORD }}
-           NOPROFILE_EMAIL: ''
-           NOPROFILE_PASSWORD: ''
-           RUN_RATE_LIMIT_TEST: false
+
 
       - name: Install Chrome
         uses: browser-actions/setup-chrome@v1
