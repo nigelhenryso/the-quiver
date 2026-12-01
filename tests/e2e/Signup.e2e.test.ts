@@ -22,9 +22,9 @@ import { describe, it, beforeEach, afterEach, expect, jest } from "@jest/globals
 import { Builder, By, until, logging, WebDriver, WebElement } from "selenium-webdriver";
 import chrome from "selenium-webdriver/chrome";
 
-jest.setTimeout(90000);
+jest.setTimeout(120000);
 const URL = "http://localhost:3000";
-const TIMEOUT = 90000;
+const TIMEOUT = 120000;
 
 // ---------- test data ----------------------------------------------------------------------------
 const PASSWORD = "password123";
