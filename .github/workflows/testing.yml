@@ -48,7 +48,7 @@ jobs:
         run: pnpm exec wait-on --timeout 60000 http://localhost:3000
 
 
-      - name: Run Backend API Tests
+      - name: Run Backend Login API Tests
         run: |
           pnpm exec newman run tests/unit/Login.backend.postman_collection.json \
             -e tests/unit/Login.backend.postman_environment.ci.json \
@@ -62,14 +62,19 @@ jobs:
             --env-var "NOPROFILE_EMAIL=" \
             --env-var "NOPROFILE_PASSWORD=" \
             --env-var "RUN_RATE_LIMIT_TEST=false"
-        env:
-           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-           SERVICE_ROLE_KEY: ${{ secrets.SERVICE_ROLE_KEY }}
-           SEEDED_STUDENT_EMAIL: ${{ secrets.SEEDED_STUDENT_EMAIL }}
-           USED_ID_NUMBER: ${{ secrets.TEST_ID_NUMBER }}
-           BASE_URL: ${{ secrets.E2E_BASE_URL }}
-           PASSWORD: ${{ secrets.TEST_PASSWORD }}
+
+
+      - name: Run Backend Signup API Tests
+        run: |
+          pnpm exec newman run tests/unit/Signup.postman_collection.json \
+            -e tests/unit/Signup.ci.postman_environment.json \
+            --env-var "baseUrl=http://localhost:3000" \
+            --env-var "supabaseUrl=${{ secrets.TEST_SUPABASE_URL }}" \
+            --env-var "anonKey=${{ secrets.TEST_SUPABASE_KEY }}" \
+            --env-var "serviceRoleKey=${{ secrets.SERVICE_ROLE_KEY }}" \
+            --env-var "password=${{ secrets.TEST_PASSWORD }}" \
+            --env-var "seededStudentEmail=${{ secrets.SEEDED_STUDENT_EMAIL }}" \
+            --env-var "usedIdNumber=${{ secrets.TEST_ID_NUMBERR }}"
 
 
       - name: Install Chrome
