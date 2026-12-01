@@ -3,7 +3,7 @@ name: Testing before push to dev
 on:
   push:
     branches:
-      - dev
+      - qa/sign
 
 jobs:
   build-and-test:
@@ -58,9 +58,18 @@ jobs:
           TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
           TEST_ORG_EMAIL: ${{ secrets.TEST_ORG_EMAIL }}
           TEST_ORG_PASSWORD: ${{ secrets.TEST_ORG_PASSWORD }}
-          E2E_BASE_URL: ${{ secrets.TEST_ORG_PASSWORD }}
+          E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
           E2E_HEADED: false
 
 
       - name: Run Backend API Tests
         run: pnpm test:backend:ci
+        env:
+           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+           SERVICE_ROLE_KEY: ${{ secrets.SERVICE_ROLE_KEY }}
+           SEEDED_STUDENT_EMAIL: ${{ secrets.SEEDED_STUDENT_EMAIL }}
+           USED_ID_NUMBER: ${{ secrets.TEST_ID_NUMBER }}
+           BASE_URL: ${{ secrets.E2E_BASE_URL }}
+           PASSWORD: ${{ secrets.TEST_PASSWORD }}
+
