@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Button } from "../Button";
-import { ShoppingCart, LightningBolt } from "../logos";
+import { ShoppingCart } from "../logos";
+import { OPEN_SIGNUP_EVENT } from "../Header";
 import { ProductCardSlider } from "./ProductCardSlider";
 
 export const HeroSection = () => {
@@ -33,7 +34,7 @@ export const HeroSection = () => {
                 </p>
                 </div>
                 <div className =" flex flex-row justify-between p-4 gap-4">
-                    <div className=" w-[40%]">
+                    <div className="w-full">
                         <Button
                             primary
                             size="small"
@@ -44,22 +45,8 @@ export const HeroSection = () => {
                             paddingX={Math.round(btnFont * 0.75)}
                             paddingY={6}
                             label="Shop Now"
+                            onClick={() => window.dispatchEvent(new Event(OPEN_SIGNUP_EVENT))}
                             logo={<ShoppingCart width={btnFont * 0.8} height={btnFont * 0.8}/>}
-                            fontSize={btnFont}
-                        />
-                    </div>
-                    <div className="w-[60%]">
-                        <Button
-                            size="small"
-                            borderRadius={6}
-                            borderWidth={1}
-                            borderColor='#004D31'
-                            paddingX={Math.round(btnFont * 0.75)}
-                            paddingY={6}
-                            textColor='#004D31'
-                            hoverTextColor='#00B775'
-                            label="Explore New Arrivals"
-                            logo={<LightningBolt width={btnFont * 0.8} height={btnFont * 0.8}/>}
                             fontSize={btnFont}
                         />
                     </div>

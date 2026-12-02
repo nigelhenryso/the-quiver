@@ -16,6 +16,9 @@ import { HOME_ROUTE } from '@/src/lib/routes';
 
 type AuthModal = 'login' | 'signup' | 'profile' | null;
 
+/** Dispatch this window event (e.g. from the landing page's Shop Now button) to open the sign-up modal. */
+export const OPEN_SIGNUP_EVENT = 'quiver:open-signup';
+
 const AUTH_ERRORS: Record<string, string> = {
   domain: 'Please use your DLSU Google account (@dlsu.edu.ph).',
   cancelled: 'Google sign-in was cancelled. Please try again.',
@@ -194,6 +197,17 @@ export const Header = ({
       window.removeEventListener('focus', goHomeIfLoggedOut);
     };
   }, [loggedIn, router]);
+
+  // Let other parts of the page (e.g. the hero's Shop Now button) open the sign-up modal.
+  useEffect(() => {
+    if (loggedIn) return;
+    const onOpenSignUp = () => {
+      setAuthError(null);
+      setActiveModal('signup');
+    };
+    window.addEventListener(OPEN_SIGNUP_EVENT, onOpenSignUp);
+    return () => window.removeEventListener(OPEN_SIGNUP_EVENT, onOpenSignUp);
+  }, [loggedIn]);
 
   /** Opens an auth modal (or closes all with `null`) and clears any old auth error. */
   const openModal = (modal: AuthModal) => {
