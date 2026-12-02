@@ -105,12 +105,25 @@ export default function CompleteYourProfileModal({
     setSubmitted(true);
     const result = validate(formData);
     if (!result.success) return;
-    if (!userId) {
-      setFormError('Your session has expired. Please sign up or log in again.');
-      return;
-    }
 
     setSubmitting(true);
+    // The form can be submitted before the effect above has loaded the session
+    // (fast typing or automated tests), so load it here if it is still missing.
+    let currentUserId = userId;
+    let currentEmail = email;
+    if (!currentUserId) {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setSubmitting(false);
+        setFormError('Your session has expired. Please sign up or log in again.');
+        return;
+      }
+      currentUserId = user.id;
+      currentEmail = user.email ?? '';
+      setUserId(currentUserId);
+      setEmail(currentEmail);
+    }
+
     const { taken, error: idCheckError } = await isDlsuIdTaken(result.data.idNumber);
     if (idCheckError) {
       setSubmitting(false);
@@ -124,7 +137,7 @@ export default function CompleteYourProfileModal({
       return;
     }
 
-    const { error } = await createStudentProfile(userId, email, result.data);
+    const { error } = await createStudentProfile(currentUserId, currentEmail, result.data);
     setSubmitting(false);
 
     if (error) {
