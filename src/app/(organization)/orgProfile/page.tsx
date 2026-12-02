@@ -38,7 +38,7 @@ async function Settings({ searchParams }: { searchParams: SearchParams }) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/");
 
-  const [{ data: org }, { data: members, count }, { data: colleges }] = await Promise.all([
+  const [{ data: org }, { count }, { data: colleges }] = await Promise.all([
     supabase.from(ORGANIZATION_TABLE)
       .select(`name, organization_email, contact_person, contact_person_email, contact_number, contact_person_link,
         home_college, bio, banner_url, members_updated_at, OrganizationImage (image_url)`)
@@ -69,7 +69,6 @@ async function Settings({ searchParams }: { searchParams: SearchParams }) {
       memberCount={count ?? 0}
       membersLastUpdated={org.members_updated_at ? dateFormat.format(new Date(org.members_updated_at)) : null}
       passwordUpdated={relativeTime(passwordChangedAt)}
-      roster={(members ?? []).flatMap((member) => member.full_name ? [{ name: member.full_name, email: member.dlsu_email }] : [])}
       profile={{
         name: org.name,
         // The login email is the source of truth; the Organization column mirrors it.

@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from './Button';
-import { DoorOpen, Loader2, Search, Settings } from 'lucide-react';
+import { DoorOpen, Loader2, Settings } from 'lucide-react';
 import { QuiverLogo, ShoppingCartLogo, UserLogo, MarketLogo } from './logos';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -13,8 +13,12 @@ import { supabase } from '@/src/lib/supabase/client';
 import { signOut } from '@/src/services/authService';
 import { getAccountType } from '@/src/services/accountService';
 import { HOME_ROUTE } from '@/src/lib/routes';
+import StudentSearch from './studentUi/StudentSearch';
 
 type AuthModal = 'login' | 'signup' | 'profile' | null;
+
+/** Dispatch this window event (e.g. from the landing page's Shop Now button) to open the sign-up modal. */
+export const OPEN_SIGNUP_EVENT = 'quiver:open-signup';
 
 const AUTH_ERRORS: Record<string, string> = {
   domain: 'Please use your DLSU Google account (@dlsu.edu.ph).',
@@ -39,10 +43,19 @@ const USER_MENU_ITEM_CLASS =
 export const Header = ({
   student,
   loggedIn,
-  onLogin,
-  onCreateAccount,
 }: HeaderProps) => {
   const router = useRouter();
+
+  /** Smooth-scrolls to a landing page section; from other pages, goes to the landing page at that section. */
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.history.replaceState(null, '', `#${id}`);
+    } else {
+      router.push(`/#${id}`);
+    }
+  };
   const [activeModal, setActiveModal] = useState<AuthModal>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   // after a successful login the backdrop stays up until the next page replaces this one
@@ -186,6 +199,17 @@ export const Header = ({
     };
   }, [loggedIn, router]);
 
+  // Let other parts of the page (e.g. the hero's Shop Now button) open the sign-up modal.
+  useEffect(() => {
+    if (loggedIn) return;
+    const onOpenSignUp = () => {
+      setAuthError(null);
+      setActiveModal('signup');
+    };
+    window.addEventListener(OPEN_SIGNUP_EVENT, onOpenSignUp);
+    return () => window.removeEventListener(OPEN_SIGNUP_EVENT, onOpenSignUp);
+  }, [loggedIn]);
+
   /** Opens an auth modal (or closes all with `null`) and clears any old auth error. */
   const openModal = (modal: AuthModal) => {
     setAuthError(null);
@@ -254,23 +278,7 @@ export const Header = ({
                     fontSize={15}
                   />
                 </div>
-                <label className="order-4 flex h-10 w-full items-center gap-2 rounded-lg border border-[#A4B99F] bg-[#F1FBEE] px-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[#008A58] md:order-none md:w-auto md:min-w-0 md:flex-1 lg:mr-[1.85vw] lg:h-[35px]">
-                  <Search size={18} aria-hidden="true" className="shrink-0 text-[#68836D]" />
-                  <span className="relative min-w-0 flex-1 font-body text-sm">
-                    <input
-                      type="search"
-                      aria-label="Search org merchandise"
-                      placeholder="Search org merchandise"
-                      className="peer block w-full bg-transparent text-[#1E3A2C] outline-none placeholder:text-transparent"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 hidden truncate text-[#8FA98B] peer-placeholder-shown:block"
-                    >
-                      Search org merchandise
-                    </span>
-                  </span>
-                </label>
+                <StudentSearch />
                 <div className="flex h-9 shrink-0 items-center justify-evenly gap-5 border-l border-[#00B775] pl-5 lg:h-[70%] lg:w-full lg:gap-0 lg:pl-0"> {/* NAV OPTIONS: divider right after the search bar, cart + account spread evenly across the rest */}
                   <div ref={cartMenuRef} className="relative">
                     <button
@@ -437,7 +445,7 @@ export const Header = ({
               <div className="flex items-center gap-[30px]">
                 <Button
                   size="small"
-                  onClick={onLogin}
+                  onClick={() => scrollToSection('home')}
                   textColor='#FFFFFF'
                   hoverTextColor='#b9dccf'
                   label="Home"
@@ -447,7 +455,7 @@ export const Header = ({
                 <Button
                   primary
                   size="small"
-                  onClick={onCreateAccount}
+                  onClick={() => scrollToSection('about-us')}
                   textColor='#FFFFFF'
                   hoverTextColor='#b9dccf'
                   label="About Us"
@@ -456,7 +464,7 @@ export const Header = ({
                 />
                 <Button
                   size="small"
-                  onClick={onLogin}
+                  onClick={() => scrollToSection('faqs')}
                   textColor='#FFFFFF'
                   hoverTextColor='#b9dccf'
                   label="FAQs"
