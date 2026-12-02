@@ -6,9 +6,8 @@ import { z } from 'zod';
 
 // ── Profile Settings ─────────────────────────────────────────────────────────────────────────────
 
-/** Empty string → null after trimming. */
-const optional = (schema: z.ZodString) =>
-  z.string().trim().transform((value) => value || null).pipe(schema.nullable());
+/** Trimmed string that can't be empty or whitespace-only. */
+const required = (message: string) => z.string().trim().min(1, message);
 
 export const orgProfileSchema = z.object({
   name: z
@@ -17,27 +16,30 @@ export const orgProfileSchema = z.object({
     .min(1, 'Organization Name is required.')
     .max(100, 'Keep the name under 100 characters.'),
 
-  contactPerson: optional(
-    z.string().max(100, 'Keep the name under 100 characters.').regex(/^[\p{L}\s'.,-]+$/u, 'Contact Person must contain only letters.'),
-  ),
+  // Contact Person fields are required so students always have someone to reach for pickups.
+  contactPerson: required('Contact Person is required.')
+    .max(100, 'Keep the name under 100 characters.')
+    .regex(/^[\p{L}\s'.,-]+$/u, 'Contact Person must contain only letters.'),
 
-  contactPersonEmail: optional(z.string().max(254).email('Enter a valid email address.'))
-    .transform((value) => value?.toLowerCase() ?? null),
+  contactPersonEmail: required('Contact Person Email is required.')
+    .max(254, 'Keep the email under 254 characters.')
+    .email('Enter a valid email address.')
+    .transform((value) => value.toLowerCase()),
 
   // Same rule as student sign-up: 7-digit landline or 11-digit mobile starting with 09 (spaces/dashes ignored).
   contactNumber: z
     .string()
     .trim()
     .transform((value) => value.replace(/[\s-]/g, ''))
+    .refine((value) => value.length > 0, 'Contact Person Number is required.')
     .refine(
       (value) => !value || (/^\d+$/.test(value) && (value.length === 7 || (value.length === 11 && value.startsWith('09')))),
       'Enter a valid contact number (ex: 09171234567).',
-    )
-    .transform((value) => value || null),
+    ),
 
-  contactPersonLink: optional(
-    z.string().max(500, 'Keep the link under 500 characters.').regex(/^https?:\/\/\S+$/i, 'The link must start with http:// or https://.'),
-  ),
+  contactPersonLink: required('Contact Person Link is required.')
+    .max(500, 'Keep the link under 500 characters.')
+    .regex(/^https?:\/\/\S+$/i, 'The link must start with http:// or https://.'),
 
   // Options come from the `college` enum in Supabase (college_options RPC); the enum itself rejects anything else.
   homeCollege: z
@@ -46,7 +48,7 @@ export const orgProfileSchema = z.object({
     .max(20, 'Please select a valid college.')
     .transform((value) => value || null),
 
-  bio: optional(z.string().max(500, 'Keep the bio under 500 characters.')),
+  bio: required('Bio / Storefront Description is required.').max(500, 'Keep the bio under 500 characters.'),
 });
 
 export type OrgProfileInput = z.input<typeof orgProfileSchema>;
