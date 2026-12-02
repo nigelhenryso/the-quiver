@@ -22,9 +22,11 @@ export default function Home() {
       
 
       <div className="flex w-full flex-col pt-[80px] gap-[50px] p-[20px] pt-[40px]">
-        <HeroSection />
+        <div id="home" className="scroll-mt-[100px]">
+          <HeroSection />
+        </div>
         <div className="border-b border-[#D4D4D4] w-[90%] mx-auto" />
-        <div className="flex flex-col items-center text-center">
+        <div id="about-us" className="flex scroll-mt-[100px] flex-col items-center text-center">
           <h1 className={`font-heading flex flex-row items-center whitespace-nowrap text-[64px] font-normal text-[#000000]`}>
             What is <span className="ml-4 text-[#199E72]">The Quiver</span>?
           </h1>
@@ -36,7 +38,7 @@ export default function Home() {
         
         <OrgSlider />
         <div className="border-b border-[#D4D4D4] w-[90%] mx-auto" />
-          <div className="m-8">
+          <div id="faqs" className="m-8 scroll-mt-[100px]">
             <FAQSection/>
           </div>
       </div>

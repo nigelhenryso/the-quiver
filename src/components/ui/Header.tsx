@@ -39,10 +39,19 @@ const USER_MENU_ITEM_CLASS =
 export const Header = ({
   student,
   loggedIn,
-  onLogin,
-  onCreateAccount,
 }: HeaderProps) => {
   const router = useRouter();
+
+  /** Smooth-scrolls to a landing page section; from other pages, goes to the landing page at that section. */
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.history.replaceState(null, '', `#${id}`);
+    } else {
+      router.push(`/#${id}`);
+    }
+  };
   const [activeModal, setActiveModal] = useState<AuthModal>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   // after a successful login the backdrop stays up until the next page replaces this one
@@ -437,7 +446,7 @@ export const Header = ({
               <div className="flex items-center gap-[30px]">
                 <Button
                   size="small"
-                  onClick={onLogin}
+                  onClick={() => scrollToSection('home')}
                   textColor='#FFFFFF'
                   hoverTextColor='#b9dccf'
                   label="Home"
@@ -447,7 +456,7 @@ export const Header = ({
                 <Button
                   primary
                   size="small"
-                  onClick={onCreateAccount}
+                  onClick={() => scrollToSection('about-us')}
                   textColor='#FFFFFF'
                   hoverTextColor='#b9dccf'
                   label="About Us"
@@ -456,7 +465,7 @@ export const Header = ({
                 />
                 <Button
                   size="small"
-                  onClick={onLogin}
+                  onClick={() => scrollToSection('faqs')}
                   textColor='#FFFFFF'
                   hoverTextColor='#b9dccf'
                   label="FAQs"
