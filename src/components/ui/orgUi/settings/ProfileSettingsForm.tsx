@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Lock, Upload } from "lucide-react";
 import { setOrgBanner, setOrgLogo, updateOrgProfile, type SettingsResult } from "@/src/actions/orgSettingsActions";
@@ -23,8 +23,6 @@ export type OrgProfileValues = {
   bannerUrl: string | null;
 };
 
-/** Someone on the org's uploaded member list, offered as a contact person. */
-export type RosterPerson = { name: string; email: string };
 
 const BIO_MAX = 500;
 type ProfileField = keyof OrgProfileInput;
@@ -53,10 +51,9 @@ function Field({ id, label, required, hint, error, children, wide }: {
 const invalid = (id: string, error?: string) => error ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {};
 
 /** Figma: Organization Account Settings → Profile Settings. */
-export default function ProfileSettingsForm({ orgId, initial, roster, colleges }: {
+export default function ProfileSettingsForm({ orgId, initial, colleges }: {
   orgId: string;
   initial: OrgProfileValues;
-  roster: RosterPerson[];
   /** The `college` enum's values from Supabase. */
   colleges: string[];
 }) {
@@ -73,7 +70,6 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
   const [saving, startSaving] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
   const bannerInput = useRef<HTMLInputElement>(null);
-  const rosterListId = useId();
   const logoChanged = logoFile !== null || logoPreview !== initial.logoUrl;
   const bannerPreview = bannerDraft === undefined ? initial.bannerUrl : bannerDraft?.preview;
 
@@ -109,15 +105,6 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
   };
 
   const set = (key: ProfileField) => (event: { target: { value: string } }) => update({ [key]: event.target.value });
-
-  function pickContactPerson(name: string) {
-    const match = roster.find((person) => person.name === name);
-    // Picking someone from the member list fills in their DLSU email if no contact email is set yet.
-    update({
-      contactPerson: name,
-      ...(match && !values.contactPersonEmail ? { contactPersonEmail: match.email } : {}),
-    });
-  }
 
   function pickLogo(file: File | undefined) {
     setLogoError(null);
@@ -171,7 +158,7 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
     setResult(null);
     setSubmitted(true);
     const parsed = validate(values);
-    if (!parsed.success || logoError || bannerError) return setResult({ ok: false, message: "Fix the highlighted fields first." });
+    if (!parsed.success || logoError || bannerError) return setResult({ ok: false, message: "Fill in the missing fields first." });
     startSaving(async () => {
       if (logoChanged) {
         let path: string | null = null;
@@ -319,45 +306,39 @@ export default function ProfileSettingsForm({ orgId, initial, roster, colleges }
               <ChevronDown aria-hidden="true" size={18} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#64748B]" />
             </div>
           </Field>
-          <Field id="org-contact-person" label="Contact Person" hint={roster.length ? "Primary representative of the organization — pick from your member list or type a name" : "Primary representative of the organization"} error={errors.contactPerson}>
-            <div className="relative">
-              <input
-                id="org-contact-person"
-                list={roster.length ? rosterListId : undefined}
-                maxLength={100}
-                value={values.contactPerson}
-                onChange={(event) => pickContactPerson(event.target.value)}
-                placeholder="Juan Dela Cruz"
-                autoComplete="off"
-                className={`${inputClass} ${roster.length ? "pr-10" : ""}`}
-                {...invalid("org-contact-person", errors.contactPerson)}
-              />
-              {roster.length > 0 && (
-                <>
-                  <ChevronDown aria-hidden="true" size={18} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#64748B]" />
-                  <datalist id={rosterListId}>
-                    {roster.map((person) => <option key={person.email} value={person.name}>{person.email}</option>)}
-                  </datalist>
-                </>
-              )}
-            </div>
+          <Field id="org-contact-person" label="Contact Person" required hint="Primary representative of the organization" error={errors.contactPerson}>
+            <input
+              id="org-contact-person"
+              required
+              maxLength={100}
+              value={values.contactPerson}
+              onChange={set("contactPerson")}
+              placeholder="Juan Dela Cruz"
+              autoComplete="off"
+              className={inputClass}
+              {...invalid("org-contact-person", errors.contactPerson)}
+            />
           </Field>
 
-          <Field id="org-contact-email" label="Contact Person Email" hint="Students may ask any questions or concerns about the organization merchandises here" error={errors.contactPersonEmail}>
-            <input id="org-contact-email" type="email" maxLength={254} value={values.contactPersonEmail} onChange={set("contactPersonEmail")} placeholder="juan.delacruz@dlsu.edu.ph" className={inputClass} {...invalid("org-contact-email", errors.contactPersonEmail)} />
+          <Field id="org-contact-email" label="Contact Person Email" required hint="Students may ask any questions or concerns about the organization merchandises here" error={errors.contactPersonEmail}>
+            <input id="org-contact-email" required type="email" maxLength={254} value={values.contactPersonEmail} onChange={set("contactPersonEmail")} placeholder="juan.delacruz@dlsu.edu.ph" className={inputClass} {...invalid("org-contact-email", errors.contactPersonEmail)} />
           </Field>
-          <Field id="org-contact-number" label="Contact Person Number" hint="Mobile number students can reach for pickups" error={errors.contactNumber}>
-            <input id="org-contact-number" type="tel" inputMode="tel" maxLength={20} value={values.contactNumber} onChange={set("contactNumber")} placeholder="0917 123 4567" className={inputClass} {...invalid("org-contact-number", errors.contactNumber)} />
+          <Field id="org-contact-number" label="Contact Person Number" required hint="Mobile number students can reach for pickups" error={errors.contactNumber}>
+            <input id="org-contact-number" required type="tel" inputMode="tel" maxLength={20} value={values.contactNumber} onChange={set("contactNumber")} placeholder="0917 123 4567" className={inputClass} {...invalid("org-contact-number", errors.contactNumber)} />
           </Field>
 
-          <Field id="org-contact-link" label="Contact Person Link" hint="Profile or messaging link (e.g. Facebook or Messenger) — must start with https://" error={errors.contactPersonLink} wide>
-            <input id="org-contact-link" type="url" maxLength={500} value={values.contactPersonLink} onChange={set("contactPersonLink")} placeholder="https://facebook.com/juan.delacruz" className={inputClass} {...invalid("org-contact-link", errors.contactPersonLink)} />
+          <Field id="org-contact-link" label="Contact Person Link" required hint="Profile or messaging link (e.g. Facebook or Messenger) — must start with https://" error={errors.contactPersonLink} wide>
+            <input id="org-contact-link" required type="url" maxLength={500} value={values.contactPersonLink} onChange={set("contactPersonLink")} placeholder="https://facebook.com/juan.delacruz" className={inputClass} {...invalid("org-contact-link", errors.contactPersonLink)} />
           </Field>
 
           <div className="flex flex-col gap-1.5 md:col-span-2">
-            <label htmlFor="org-bio" className="font-body text-[14px] font-medium leading-5 text-[#334155]">Bio / Storefront Description</label>
+            <label htmlFor="org-bio" className="font-body text-[14px] font-medium leading-5 text-[#334155]">
+              Bio / Storefront Description
+              <span className="text-[#EF4444]"> *</span>
+            </label>
             <textarea
               id="org-bio"
+              required
               rows={5}
               maxLength={BIO_MAX}
               value={values.bio}
