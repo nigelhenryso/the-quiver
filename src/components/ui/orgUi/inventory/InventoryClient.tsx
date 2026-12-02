@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { showToast } from "@/src/lib/toast";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { supabase } from "@/src/lib/supabase/client";
@@ -36,7 +37,6 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [modal, setModal] = useState<{ mode: ModalMode; ids: string[] } | null>(null);
-  const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const savingRef = useRef(false);
@@ -130,7 +130,10 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
     savingRef.current = true;
     setSaving(true);
     setSaveError("");
-    setToast("");
+    function reportError(message: string) {
+      setSaveError(message);
+      showToast("error", message);
+    }
 
     try {
       if (modal.mode === "delete") {
@@ -142,18 +145,18 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
           .select("product_id")
           .maybeSingle();
         if (error?.code === "23503") {
-          setSaveError("This product has orders or preorders. You can unpublish it instead.");
+          reportError("This product has orders or preorders. You can unpublish it instead.");
           return;
         }
         if (error) throw error;
         if (!data) {
-          setSaveError("The product could not be found or you no longer have access. Refresh your inventory and try again.");
+          reportError("The product could not be found or you no longer have access. Refresh your inventory and try again.");
           return;
         }
         setProducts((previous) => previous.filter((product) => product.productId !== productId));
         const removedId = products.find((product) => product.productId === productId)?.id;
         setSelected((previous) => new Set([...previous].filter((id) => id !== removedId)));
-        setToast("Product deleted.");
+        showToast("success", "Product deleted.");
         setModal(null);
         return;
       }
@@ -179,30 +182,23 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
       if (updated.size !== modal.ids.length) {
         const remainingIds = modal.ids.filter((id) => !updated.has(id));
         setModal({ ...modal, ids: remainingIds });
-        setSaveError(updated.size === 0
+        reportError(updated.size === 0
           ? "No listings were updated. Check that you still have access and try again."
           : `Updated ${updated.size} of ${modal.ids.length} listings. Try again for the remaining listings.`);
         return;
       }
 
       setSelected(new Set());
-      setToast(`${updated.size} listing${updated.size === 1 ? "" : "s"} ${publish ? "published" : "unpublished"}.`);
+      showToast("success", `${updated.size} listing${updated.size === 1 ? "" : "s"} ${publish ? "published" : "unpublished"}.`);
       setModal(null);
     } catch (error) {
       console.error("Inventory action failed", error);
-      setSaveError(modal.mode === "delete" ? "Couldn’t delete the product. Please try again." : "Couldn’t update listing status. Please try again.");
+      reportError(modal.mode === "delete" ? "Couldn’t delete the product. Please try again." : "Couldn’t update listing status. Please try again.");
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
   };
-
-  // hide the toast after a few seconds
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(""), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const applyFilters = () => {
     setApplied(draft);
@@ -354,16 +350,6 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
         />
       )}
 
-      {/* small message after publish / unpublish */}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-6 right-6 z-50">
-        {toast && (
-          <p
-            className={`font-body rounded-[8px] bg-[#004D31] px-4 py-2.5 text-[13px] font-bold text-white shadow-lg`}
-          >
-            {toast}
-          </p>
-        )}
-      </div>
     </>
   );
 }

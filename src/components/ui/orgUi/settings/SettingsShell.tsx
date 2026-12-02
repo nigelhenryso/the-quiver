@@ -111,12 +111,3 @@ export function PrimaryButton({ children, ...props }: React.ButtonHTMLAttributes
     </button>
   );
 }
-
-/** Result of the last save, shown to the left of the footer buttons. */
-export function FormMessage({ result }: { result: { ok: boolean; message?: string } | null }) {
-  return (
-    <p role="status" className={`mr-auto font-body text-[12px] ${result?.ok ? "text-[#047857]" : "text-[#DC2626]"}`}>
-      {result?.message ?? ""}
-    </p>
-  );
-}

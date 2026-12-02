@@ -13,6 +13,7 @@ import {
   OTP_BYPASS,
 } from '@/src/lib/zodSchemas/authSchema';
 import { setRememberMe } from '@/src/lib/supabase/client';
+import { showToast } from '@/src/lib/toast';
 import {
   otpErrorMessage,
   resendEmailOtp,
@@ -96,7 +97,10 @@ export default function SignUpModal({
   const handleSignUp = async () => {
     setSubmitted(true);
     const result = validate(formData);
-    if (!result.success) return;
+    if (!result.success) {
+      showToast('error', 'Check the highlighted fields and try again.');
+      return;
+    }
 
     setLoading(true);
     setRememberMe(true); // new accounts are kept signed in for 30 days
@@ -106,9 +110,11 @@ export default function SignUpModal({
     switch (outcome.status) {
       case 'error':
         setFormError(outcome.message);
+        showToast('error', outcome.message);
         return;
       case 'exists':
         setErrors((prev) => ({ ...prev, email: 'An account with this email already exists. Log in instead.' }));
+        showToast('error', 'An account with this email already exists. Log in instead.');
         return;
       case 'confirm_email':
         if (OTP_BYPASS.test(result.data.email)) {
@@ -116,16 +122,19 @@ export default function SignUpModal({
           if (!signInError) {
             setFormData(EMPTY_FORM);
             setSubmitted(false);
+            showToast('success', 'Account created. Complete your profile to continue.');
             onSignedUp?.();
             return;
           }
         }
         setOtpError(null);
         setConfirmEmailSentTo(result.data.email);
+        showToast('success', 'Verification code sent.');
         return;
       case 'signed_in':
         setFormData(EMPTY_FORM);
         setSubmitted(false);
+        showToast('success', 'Account created. Complete your profile to continue.');
         onSignedUp?.();
         return;
     }
@@ -140,6 +149,7 @@ export default function SignUpModal({
     // On success the browser navigates away to Google, so only handle failure.
     if (error) {
       setFormError(error.message);
+      showToast('error', error.message);
       setGoogleLoading(false);
     }
   };
@@ -153,12 +163,14 @@ export default function SignUpModal({
     setVerifying(false);
     if (error) {
       setOtpError(otpErrorMessage(error));
+      showToast('error', otpErrorMessage(error));
       return;
     }
     // Verified and signed in → continue to Complete Your Profile.
     setFormData(EMPTY_FORM);
     setSubmitted(false);
     setConfirmEmailSentTo(null);
+    showToast('success', 'Email verified. Complete your profile to continue.');
     onSignedUp?.();
   };
 
@@ -168,6 +180,7 @@ export default function SignUpModal({
     setOtpError(null);
     const { error } = await resendEmailOtp(confirmEmailSentTo);
     if (error) setOtpError(otpErrorMessage(error));
+    showToast(error ? 'error' : 'success', error ? otpErrorMessage(error) : 'Verification code sent.');
   };
 
   if (confirmEmailSentTo) {

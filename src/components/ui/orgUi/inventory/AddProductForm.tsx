@@ -1,5 +1,7 @@
 "use client";
 
+import { showToast } from "@/src/lib/toast";
+
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
@@ -169,16 +171,19 @@ export default function AddProductForm({ categories, showListingDetails = false,
     const form = event.currentTarget;
     if (!images[0] && (!existing || existing.images.length > 0 || images.some(Boolean))) {
       setCoverError(true);
+      showToast("error", "Add a cover photo to continue.");
       coverGroup.current?.querySelector("button")?.focus();
       return;
     }
     if (!selectedCategory && (!existing || (existing.category_id ?? "") !== categoryId)) {
       setNotice("A product category is required before continuing.");
+      showToast("error", "A product category is required before continuing.");
       categoryTrigger.current?.focus();
       return;
     }
     if (!description.trim() && !existing) {
       setNotice("Enter a product description before continuing.");
+      showToast("error", "Enter a product description before continuing.");
       form.querySelector<HTMLTextAreaElement>("#product-description")?.focus();
       return;
     }
@@ -221,11 +226,14 @@ export default function AddProductForm({ categories, showListingDetails = false,
       pendingProduct.current = null;
       setSaveUnconfirmed(false);
       setNotice("");
+      showToast("success", existing ? "Product changes saved." : published ? "Product published." : "Unpublished product saved.");
       router.replace("/inventory");
     } catch (error) {
       console.error("Could not save product", error);
       setSaveUnconfirmed(Boolean(pendingProduct.current));
-      setNotice(error instanceof Error ? error.message : "Couldn’t save the product. Please try again.");
+      const message = error instanceof Error ? error.message : "Couldn’t save the product. Please try again.";
+      setNotice(message);
+      showToast("error", message);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -386,7 +394,10 @@ export default function AddProductForm({ categories, showListingDetails = false,
   if (!showListingDetails) return basicInformation;
 
   return (
-    <form onSubmit={submit} onChange={() => setNotice("")} onInvalidCapture={() => setNotice("")} className={productFormGridClass}>
+    <form onSubmit={submit} onChange={() => setNotice("")} onInvalidCapture={() => {
+      setNotice("");
+      showToast("error", "Check the required product fields and try again.");
+    }} className={productFormGridClass}>
       <aside className={`${productCardClass} ${productFormProgressClass}`}>
         <nav aria-label="Form progress" className="font-body text-[14px]">
           <p className="border-b border-[#E3E3E3] pb-2 text-[#64748B]">Progress</p>

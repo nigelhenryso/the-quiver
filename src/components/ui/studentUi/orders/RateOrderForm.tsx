@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Star } from "lucide-react";
 import { submitRating } from "@/src/actions/orderActions";
+import { showToast } from "@/src/lib/toast";
 
 const LIMIT = 500;
 
@@ -14,19 +15,19 @@ export default function RateOrderForm({ orderId }: { orderId: string }) {
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
   const [comment, setComment] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!rating) return;
-    setMessage(null);
+    if (!rating) return showToast("error", "Select a star rating to continue.");
     startTransition(async () => {
-      const result = await submitRating(orderId, rating, comment);
+      const result = await submitRating(orderId, rating, comment)
+        .catch(() => ({ ok: false as const, message: "Couldn't confirm your rating. Try again." }));
       if (!result.ok) {
-        setMessage(result.message);
+        showToast("error", result.message);
         return;
       }
+      showToast("success", "Your rating was submitted.");
       router.replace("/studentOrders?status=claimed");
     });
   }
@@ -79,8 +80,8 @@ export default function RateOrderForm({ orderId }: { orderId: string }) {
       </div>
 
       <div className="mt-[27.5px] flex flex-wrap items-center justify-between gap-4">
-        <p role="status" className={`pl-[6px] text-[12px] lg:text-[15px] ${message ? "text-[#B3261E]" : ""}`}>
-          {message ?? (rating ? "" : "Select a star rating for product quality to continue.")}
+        <p className="pl-[6px] text-[12px] lg:text-[15px]">
+          {rating ? "" : "Select a star rating for product quality to continue."}
         </p>
         <div className="flex items-center gap-6">
           <Link href="/studentOrders?status=claimed" className="w-[70px] text-center font-heading text-[15px] text-[#199E72] hover:underline">
