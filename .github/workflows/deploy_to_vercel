@@ -1,0 +1,126 @@
+name: Test and Deploy The Quiver to Vercel
+
+on:
+  push:
+    branches:
+      - ops/update-main-workflow
+
+jobs:
+  deploy-to-vercel:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Unit Tests
+        run: pnpm test --ci
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+
+      - name: Build Application
+        run: pnpm build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+
+      - name: Start Application
+        run: |
+          pnpm start > app.log 2>&1 &
+          echo $! > app.pid
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+
+      - name: Wait for Application
+        run: pnpm exec wait-on --timeout 60000 http://localhost:3000
+
+      - name: Run Backend Login API Tests
+        run: |
+          pnpm exec newman run tests/unit/Login.backend.postman_collection.json \
+            -e tests/unit/Login.backend.postman_environment.ci.json \
+            --env-var "SUPABASE_URL=${{ secrets.TEST_SUPABASE_URL }}" \
+            --env-var "SUPABASE_KEY=${{ secrets.TEST_SUPABASE_KEY }}" \
+            --env-var "APP_URL=http://localhost:3000" \
+            --env-var "STUDENT_EMAIL=${{ secrets.TEST_STUDENT_EMAIL }}" \
+            --env-var "STUDENT_PASSWORD=${{ secrets.TEST_STUDENT_PASSWORD }}" \
+            --env-var "ORG_EMAIL=${{ secrets.TEST_ORG_EMAIL }}" \
+            --env-var "ORG_PASSWORD=${{ secrets.TEST_ORG_PASSWORD }}" \
+            --env-var "NOPROFILE_EMAIL=" \
+            --env-var "NOPROFILE_PASSWORD=" \
+            --env-var "RUN_RATE_LIMIT_TEST=false"
+
+      - name: Run Backend Signup API Tests
+        run: |
+          pnpm exec newman run tests/unit/Signup.backend.postman_collection.json \
+            -e tests/unit/Signup.backend.postman_environment.json \
+            --env-var "baseUrl=http://localhost:3000" \
+            --env-var "supabaseUrl=${{ secrets.TEST_SUPABASE_URL }}" \
+            --env-var "anonKey=${{ secrets.TEST_SUPABASE_KEY }}" \
+            --env-var "serviceRoleKey=${{ secrets.SERVICE_ROLE_KEY }}" \
+            --env-var "password=${{ secrets.TEST_PASSWORD }}" \
+            --env-var "seededStudentEmail=${{ secrets.SEEDED_STUDENT_EMAIL }}" \
+            --env-var "usedIdNumber=${{ secrets.TEST_USED_ID_NUMBER }}"
+
+      - name: Setup Chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Run E2E Tests
+        run: pnpm test:e2e
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          E2E_BASE_URL: http://localhost:3000
+          TEST_STUDENT_EMAIL: ${{ secrets.TEST_STUDENT_EMAIL }}
+          TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
+          TEST_ORG_EMAIL: ${{ secrets.TEST_ORG_EMAIL }}
+          TEST_ORG_PASSWORD: ${{ secrets.TEST_ORG_PASSWORD }}
+
+      - name: Stop Application
+        if: always()
+        run: |
+          if [ -f app.pid ]; then
+            kill "$(cat app.pid)" || true
+          fi
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Pull Vercel Environment Information
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Build Project Artifacts
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Verify Vercel Build Output
+        run: |
+          echo "Checking Vercel output..."
+          ls -la .vercel/output
+          test -f .vercel/output/config.json
+
+      - name: Deploy to Vercel
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
