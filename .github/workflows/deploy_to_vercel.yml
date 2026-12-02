@@ -11,8 +11,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
+
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -28,28 +29,24 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run Unit Tests
-        run: pnpm test --ci
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-
-      - name: Build Application
+      - name: Build NextJS Application
         run: pnpm build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
 
-      - name: Start Application
-        run: |
-          pnpm start > app.log 2>&1 &
-          echo $! > app.pid
+      - name: Run Jest Tests
+        run: pnpm test --ci
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-
-      - name: Wait for Application
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      
+      - name: Start Next.js Server
+        run: pnpm start > next-server.log 2>&1 &
+      
+      - name: Wait for Next.js Server
         run: pnpm exec wait-on --timeout 60000 http://localhost:3000
+
 
       - name: Run Backend Login API Tests
         run: |
@@ -66,6 +63,7 @@ jobs:
             --env-var "NOPROFILE_PASSWORD=" \
             --env-var "RUN_RATE_LIMIT_TEST=false"
 
+
       - name: Run Backend Signup API Tests
         run: |
           pnpm exec newman run tests/unit/Signup.backend.postman_collection.json \
@@ -78,19 +76,25 @@ jobs:
             --env-var "seededStudentEmail=${{ secrets.SEEDED_STUDENT_EMAIL }}" \
             --env-var "usedIdNumber=${{ secrets.TEST_USED_ID_NUMBER }}"
 
-      - name: Setup Chrome
-        uses: browser-actions/setup-chrome@v1
 
-      - name: Run E2E Tests
+      - name: Install Chrome
+        uses: browser-actions/setup-chrome@v1
+      
+      - name: Run Selenium Tests
         run: pnpm test:e2e
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TEST_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-          E2E_BASE_URL: http://localhost:3000
           TEST_STUDENT_EMAIL: ${{ secrets.TEST_STUDENT_EMAIL }}
           TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
           TEST_ORG_EMAIL: ${{ secrets.TEST_ORG_EMAIL }}
           TEST_ORG_PASSWORD: ${{ secrets.TEST_ORG_PASSWORD }}
+          E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+          E2E_HEADED: 
+          
+      - name: Show Next.js Server Logs
+        if: failure()
+        run: cat next-server.log
 
       - name: Stop Application
         if: always()
