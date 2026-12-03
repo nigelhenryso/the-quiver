@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from './Button';
-import { DoorOpen, Loader2, Settings } from 'lucide-react';
+import { DoorOpen, Loader2, Settings, UserRound } from 'lucide-react';
 import { QuiverLogo, ShoppingCartLogo, UserLogo, MarketLogo } from './logos';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -311,6 +311,19 @@ export const Header = ({
                         role="menu"
                         className={USER_MENU_CLASS}
                       >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsUserMenuOpen(false);
+                            router.push('/studentProfile');
+                          }}
+                          className={`${USER_MENU_ITEM_CLASS} text-[#145B46] hover:bg-[#E6FAF2] focus-visible:bg-[#E6FAF2]`}
+                        >
+                          <UserRound aria-hidden="true" size={15} strokeWidth={2.25} />
+                          Profile
+                        </button>
+                        <div role="separator" className="mx-2 my-1 h-px bg-[#E2E8F0]" />
                         <button
                           type="button"
                           role="menuitem"
