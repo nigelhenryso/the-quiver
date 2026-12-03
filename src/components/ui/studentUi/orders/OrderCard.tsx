@@ -62,7 +62,12 @@ export default function OrderCard({ order, showStatus, onOpen }: { order: Studen
 
       <div className="ml-6 min-w-0 flex-1 self-start pt-[6.5px] font-body lg:ml-[30px]">
         <div className="flex flex-wrap items-center gap-x-[13px] gap-y-1">
-          <p className="font-heading text-[13px] text-[#2F4531] lg:text-[16px]">{first?.productName ?? "Order"}</p>
+          <p className="font-heading text-[13px] text-[#2F4531] lg:text-[16px]">
+            {first?.productName ?? "Order"}
+            {rest.length > 0 && (
+              <span className="ml-1.5 text-[#87A289]" aria-label={`and ${rest.length} more item${rest.length === 1 ? "" : "s"}`}>+ {rest.length}</span>
+            )}
+          </p>
           {showStatus && (
             <span className="min-w-[78px] rounded-[2.5px] border border-[#A7DCC0] bg-[#E3F6EC] px-2 py-[1px] text-center text-[12px] font-bold text-[#065F46]">
               {STATUS_LABEL[order.status]}
@@ -71,9 +76,6 @@ export default function OrderCard({ order, showStatus, onOpen }: { order: Studen
         </div>
         <p className="mt-[3.5px] text-[12px] text-[#2F4531]">{order.organization?.name ?? ""}</p>
         {first?.variant && <p className="mt-[3.5px] text-[12px] text-[#87A289]">Variant: {first.variant}</p>}
-        {rest.length > 0 && (
-          <p className="mt-[3.5px] text-[12px] text-[#87A289]">+ {rest.length} more item{rest.length === 1 ? "" : "s"}</p>
-        )}
         <p className="mt-[3.5px] text-[12px] text-[#87A289]">Order Reference ID# {order.reference}</p>
         {note && <p className="mt-[3.5px] text-[12px] text-[#87A289]">{note}</p>}
       </div>
