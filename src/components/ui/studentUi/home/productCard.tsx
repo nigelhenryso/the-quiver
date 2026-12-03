@@ -18,6 +18,7 @@ export default function HomeProductCard({ product, preOrderBadge = false }: { pr
 }
 
 function CardContent({ product, preOrderBadge = false }: { product: HomeProduct; preOrderBadge?: boolean }) {
+  const reviewCount = product.reviewCount ?? 0;
   return (
     <>
       {preOrderBadge ? (
@@ -35,22 +36,21 @@ function CardContent({ product, preOrderBadge = false }: { product: HomeProduct;
       )}
 
       <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[10px]">
-        <span className="shrink-0">
-          {product.rating == null ? (
-            <span className="leading-none italic text-[#506552]/50">No ratings yet</span>
-          ) : (
-            <span
-              className="flex items-center gap-px leading-none"
-              aria-label={`Rated ${product.rating.toFixed(1)} out of 5 from ${product.reviewCount ?? 0} review${product.reviewCount === 1 ? "" : "s"}`}
-            >
-              <MdStarRate aria-hidden="true" size={12} color="#00B775" className="block shrink-0 -translate-y-px" />
-              <span aria-hidden="true" className="flex items-center leading-none">
-                <span>{product.rating.toFixed(1)}</span>
-                <span className="mx-1 h-2 w-px bg-current opacity-40" />
-                <span>{product.reviewCount ?? 0} review{product.reviewCount === 1 ? "" : "s"}</span>
-              </span>
-            </span>
-          )}
+        <span
+          className="flex shrink-0 items-center gap-px leading-none"
+          aria-label={product.rating == null
+            ? "No reviews yet"
+            : `Rated ${product.rating.toFixed(1)} out of 5 from ${reviewCount} review${reviewCount === 1 ? "" : "s"}`}
+        >
+          <MdStarRate
+            aria-hidden="true"
+            size={12}
+            color={product.rating == null ? "#C9DCC8" : "#00B775"}
+            className="block shrink-0 -translate-y-px"
+          />
+          <span aria-hidden="true">
+            {product.rating == null ? "0" : product.rating.toFixed(1)} ({reviewCount})
+          </span>
         </span>
         <span className="ml-auto min-w-0 max-w-full text-right italic [overflow-wrap:anywhere]">
           {product.orgName}
