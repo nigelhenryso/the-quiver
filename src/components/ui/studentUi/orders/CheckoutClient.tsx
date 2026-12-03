@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MdCheckBox, MdCheckBoxOutlineBlank, MdOutlineEdit } from "react-icons/md";
+import { MdOutlineEdit, MdRadioButtonChecked, MdRadioButtonUnchecked } from "react-icons/md";
 import { placeOrder } from "@/src/actions/orderActions";
 import { keepSessionWhileAway } from "@/src/components/auth/SessionHeartbeat";
 import { formatPeso } from "@/src/lib/utils";
@@ -36,8 +36,7 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
   const totalItems = selected.reduce((sum, line) => sum + line.quantity, 0);
   const contact = data.pickupContact;
   const merchandiseTotal = selected.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-  const discount = 0; // Order.discount — no discounts are offered yet
-  const totalCost = merchandiseTotal - discount;
+  const totalCost = merchandiseTotal; // discounts are out of scope
 
   function toggle(id: string) {
     setMessage(null);
@@ -82,7 +81,6 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
         className="relative border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 py-[23.5px] font-heading text-[15.5px] leading-[27px] shadow-[0px_3.325px_6px_0px_rgba(0,0,0,0.25)] sm:px-[50.5px] lg:text-[21px]"
       >
         <p>{data.student.name}</p>
-        <p>Order Reference ID #</p>
         <p>
           Contact Number:{"  "}
           <span className="font-body text-[#199E72]">{data.student.contactNo ?? "Not set"}</span>
@@ -142,8 +140,6 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
               <dd className="mt-[6px] text-[#199E72]"><Peso value={totalCost} /></dd>
               <dt className="mt-[8.5px] pl-7 font-body text-[13px] text-[#9DC0A0] lg:text-[16px]">Merchandise Total:</dt>
               <dd className="mt-[8.5px] font-body text-[13px] text-[#9DC0A0] lg:text-[16px]">{formatPeso(merchandiseTotal, true)}</dd>
-              <dt className="pl-7 font-body text-[13px] text-[#9DC0A0] lg:text-[16px]">Discount:</dt>
-              <dd className="font-body text-[13px] text-[#9DC0A0] lg:text-[16px]">{formatPeso(discount, true)}</dd>
             </dl>
           </section>
         </div>
@@ -193,8 +189,8 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
                   className="peer sr-only"
                 />
                 {payment === option.value
-                  ? <MdCheckBox aria-hidden="true" size={25} className="shrink-0 text-[#2F4531] peer-focus-visible:rounded peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#199E72]" />
-                  : <MdCheckBoxOutlineBlank aria-hidden="true" size={25} className="shrink-0 text-[#2F4531] peer-focus-visible:rounded peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#199E72]" />}
+                  ? <MdRadioButtonChecked aria-hidden="true" size={25} className="shrink-0 text-[#2F4531] peer-focus-visible:rounded-full peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#199E72]" />
+                  : <MdRadioButtonUnchecked aria-hidden="true" size={25} className="shrink-0 text-[#2F4531] peer-focus-visible:rounded-full peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#199E72]" />}
                 {option.label}
               </label>
             ))}

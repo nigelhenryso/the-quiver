@@ -81,7 +81,6 @@ export type StudentOrder = {
   totalCost: number;
   paid: boolean;
   rating: number | null;
-  discount: number;
   /** How the student chose to pay at checkout. */
   paymentChoice: "online" | "ftf";
   payment: StudentOrderPayment | null;

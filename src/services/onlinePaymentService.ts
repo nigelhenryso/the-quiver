@@ -5,7 +5,6 @@ import { ORDER_TABLE, PAYMENT_TABLE, STUDENT_TABLE } from "@/src/lib/supabase/ta
 type OrderForPayment = {
   order_id: string;
   maya_checkout_id: string | null;
-  discount: number | string | null;
   Payment: { payment_id: string }[];
   OrderInventory: {
     quantity: number;
@@ -16,7 +15,7 @@ type OrderForPayment = {
 
 async function loadOrder(supabase: SupabaseClient, studentId: string, orderId: string) {
   const { data, error } = await supabase.from(ORDER_TABLE)
-    .select(`order_id, discount, maya_checkout_id, Payment (payment_id),
+    .select(`order_id, maya_checkout_id, Payment (payment_id),
       OrderInventory (quantity, total_cost, Inventory (sku, ProductVariant (name, size, Product (name))))`)
     .eq("order_id", orderId)
     .eq("student_id", studentId)
@@ -26,7 +25,7 @@ async function loadOrder(supabase: SupabaseClient, studentId: string, orderId: s
 }
 
 const orderTotal = (order: OrderForPayment) =>
-  order.OrderInventory.reduce((sum, line) => sum + Number(line.total_cost), 0) - Number(order.discount ?? 0);
+  order.OrderInventory.reduce((sum, line) => sum + Number(line.total_cost), 0);
 
 /**
  * Starts (or restarts) Maya Checkout for one of the student's unpaid orders.
