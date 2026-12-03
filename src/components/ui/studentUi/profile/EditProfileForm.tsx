@@ -73,8 +73,10 @@ function LeaveModal({ onLeave, onStay }: { onLeave: () => void; onStay: () => vo
 }
 
 /** Figma: Student - Edit Shipping Info (Edit Profile form). */
-export default function EditProfileForm({ initial, firstName, lastName, dlsuEmail }: {
+export default function EditProfileForm({ initial, firstName, lastName, dlsuEmail, backHref = "/studentProfile" }: {
   initial: StudentProfileInput;
+  /** Where Back / Leave go: the profile page, or the checkout page when opened from its pencil button. */
+  backHref?: string;
   firstName: string;
   lastName: string;
   dlsuEmail: string;
@@ -141,7 +143,7 @@ export default function EditProfileForm({ initial, firstName, lastName, dlsuEmai
 
   function back() {
     if (dirty) setConfirmLeave(true);
-    else router.push("/studentProfile");
+    else router.push(backHref);
   }
 
   return (
@@ -230,7 +232,7 @@ export default function EditProfileForm({ initial, firstName, lastName, dlsuEmai
             // Close first: the next page can take a moment to load, and with cacheComponents this page may be kept alive.
             setConfirmLeave(false);
             setValues(saved);
-            router.push("/studentProfile");
+            router.push(backHref);
           }}
           onStay={stay}
         />

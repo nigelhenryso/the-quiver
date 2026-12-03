@@ -35,8 +35,7 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
   const selected = data.lines.filter((line) => checked.has(line.cartItemId) && canCheckOut(line));
   const totalItems = selected.reduce((sum, line) => sum + line.quantity, 0);
   const contact = data.pickupContact;
-  const merchandiseTotal = selected.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-  const totalCost = merchandiseTotal; // discounts are out of scope
+  const totalCost = selected.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
 
   function toggle(id: string) {
     setMessage(null);
@@ -81,12 +80,20 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
         className="relative border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 py-[23.5px] font-heading text-[15.5px] leading-[27px] shadow-[0px_3.325px_6px_0px_rgba(0,0,0,0.25)] sm:px-[50.5px] lg:text-[21px]"
       >
         <p>{data.student.name}</p>
+        <p className="break-all">
+          DLSU Email:{"  "}
+          <span className="font-body text-[#199E72]">{data.student.dlsuEmail ?? "Not set"}</span>
+        </p>
+        <p className="break-all">
+          Personal Email:{"  "}
+          <span className="font-body text-[#199E72]">{data.student.personalEmail ?? "Not set"}</span>
+        </p>
         <p>
           Contact Number:{"  "}
           <span className="font-body text-[#199E72]">{data.student.contactNo ?? "Not set"}</span>
         </p>
         <Link
-          href="/studentProfile"
+          href={`/studentProfile/profileDetails?returnTo=${encodeURIComponent(`/checkout?items=${data.selectedIds.join(",")}`)}`}
           aria-label="Edit your details"
           className="absolute bottom-[14px] right-[33.5px] rounded text-[#2F4531] hover:text-[#199E72] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#199E72]"
         >
@@ -138,8 +145,6 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
               <dd className="font-body text-[#199E72]">{totalItems}</dd>
               <dt className="mt-[6px]">Total Cost:</dt>
               <dd className="mt-[6px] text-[#199E72]"><Peso value={totalCost} /></dd>
-              <dt className="mt-[8.5px] pl-7 font-body text-[13px] text-[#9DC0A0] lg:text-[16px]">Merchandise Total:</dt>
-              <dd className="mt-[8.5px] font-body text-[13px] text-[#9DC0A0] lg:text-[16px]">{formatPeso(merchandiseTotal, true)}</dd>
             </dl>
           </section>
         </div>

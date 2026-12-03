@@ -49,7 +49,7 @@ async function RateOrder({ params }: { params: Params }) {
           <p className="mt-[3.5px] text-[12px] text-[#69856C]">Order Reference ID# {order.reference}</p>
         </div>
         <div className="ml-auto pt-[58px] text-right">
-          <p className="text-[12px] text-[#2F4531] lg:text-[14px]">{claimedLabel(order)}</p>
+          {order.claimedAt && <p className="text-[12px] text-[#2F4531] lg:text-[14px]">{claimedLabel(order)}</p>}
           <p className="mt-[6.5px] font-heading text-[13px] text-[#199E72] lg:text-[15px]">{totalLabel(order)}</p>
         </div>
       </div>

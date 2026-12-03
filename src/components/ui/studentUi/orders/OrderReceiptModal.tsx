@@ -162,6 +162,15 @@ export default function OrderReceiptModal({ order, onClose }: { order: StudentOr
             </Section>
           )}
 
+          {order.status === "Claimed" && Boolean(order.pickupLocation || order.claimedAt) && (
+            <Section title="Pickup">
+              <dl>
+                {order.pickupLocation && <Row label="Picked up at">{order.pickupLocation}</Row>}
+                {order.claimedAt && <Row label="Claimed on">{formatDateTime(order.claimedAt)}</Row>}
+              </dl>
+            </Section>
+          )}
+
           <Section title="Point Person">
             {contact ? (
               <address className="not-italic">
