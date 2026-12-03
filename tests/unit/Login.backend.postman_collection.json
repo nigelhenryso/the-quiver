@@ -2,7 +2,7 @@
   "info": {
     "name": "The Quiver - Login (BACKEND, Postman / Newman)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "BACKEND rows of sheet '02 - Login'. Order: LOGIN-02, 03, 04, 07, 09, 10, 12, 24, 25.\nLOGIN-16..19 (Google callback) are in tests/backend/Login.oauth-callback.backend.test.ts because Postman cannot produce a Google login code.\nLOGIN-27 (cookie flags) is in the Selenium file because only a real browser creates that cookie.\nRun:  pnpm test:backend"
+    "description": "BACKEND rows of sheet '02 - Login'. Order: LOGIN-02, 03, 04, 07, 09, 10, 12, 22, 27, 28, 35.\nLOGIN-16..19 (Google callback) are in tests/unit/Login.backend.oauth-callback.test.ts because Postman cannot produce a Google login code.\nLOGIN-30 (cookie flags) is in the Selenium file because only a real browser creates that cookie.\nRun:  pnpm test:backend"
   },
   "event": [
     {
@@ -20,6 +20,7 @@
   "item": [
     {
       "name": "LOGIN-02 | Valid student credentials return a session",
+      "description": "Signs in with the real student test account, then asks the database which profile row exists (this is how the app decides the account type: there is no 'role' in the token).",
       "item": [
         {
           "name": "LOGIN-02 1/3 - Sign in as the student account",
@@ -156,8 +157,7 @@
             }
           ]
         }
-      ],
-      "description": "Signs in with the real student test account, then asks the database which profile row exists (this is exactly how src/services/accountService.ts decides the account type)."
+      ]
     },
     {
       "name": "LOGIN-03 | Wrong password is rejected",
@@ -346,6 +346,7 @@
     },
     {
       "name": "LOGIN-07 | (TENTATIVE) Account without a Student profile",
+      "description": "NOTE: the sheet expects an error, but the current app lets this user sign in and then opens the Complete your Profile modal (account type 'new'). This folder checks what the app does today. OPTIONAL: skipped automatically when NOPROFILE_EMAIL is empty (SKIPPED until that seed account exists).",
       "item": [
         {
           "name": "LOGIN-07 1/3 - Sign in as the noprofile account",
@@ -378,7 +379,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// This account is optional. Leave NOPROFILE_EMAIL empty in the environment file to skip LOGIN-07.",
+                  "// Optional account. Leave NOPROFILE_EMAIL empty in the environment file to skip LOGIN-07.",
                   "if (!pm.environment.get('NOPROFILE_EMAIL')) {",
                   "  pm.test.skip('LOGIN-07 skipped (no NOPROFILE_EMAIL in the environment file)');",
                   "  return;",
@@ -430,7 +431,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// This account is optional. Leave NOPROFILE_EMAIL empty in the environment file to skip LOGIN-07.",
+                  "// Optional account. Leave NOPROFILE_EMAIL empty in the environment file to skip LOGIN-07.",
                   "if (!pm.environment.get('NOPROFILE_EMAIL')) {",
                   "  pm.test.skip('LOGIN-07 skipped (no NOPROFILE_EMAIL in the environment file)');",
                   "  return;",
@@ -476,7 +477,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// This account is optional. Leave NOPROFILE_EMAIL empty in the environment file to skip LOGIN-07.",
+                  "// Optional account. Leave NOPROFILE_EMAIL empty in the environment file to skip LOGIN-07.",
                   "if (!pm.environment.get('NOPROFILE_EMAIL')) {",
                   "  pm.test.skip('LOGIN-07 skipped (no NOPROFILE_EMAIL in the environment file)');",
                   "  return;",
@@ -500,8 +501,7 @@
             }
           ]
         }
-      ],
-      "description": "NOTE: the sheet expects an error, but the current app lets this user sign in and then opens the Complete your Profile modal (account type 'new'). This folder checks what the app does today. OPTIONAL: it is skipped automatically when NOPROFILE_EMAIL is empty."
+      ]
     },
     {
       "name": "LOGIN-09 | Email is case-insensitive",
@@ -612,7 +612,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "// Opt-in: this sends up to 60 requests and may block your IP for a few minutes.",
-                  "// Turn it on by setting RUN_RATE_LIMIT_TEST to true in the environment file.",
+                  "// Turn it on by setting RUN_RATE_LIMIT_TEST to true in the environment file (SKIPPED by default; also skipped in CI).",
                   "// The limit is a Supabase setting (default: 30 sign-ins per 5 minutes per IP).",
                   "if (pm.environment.get('RUN_RATE_LIMIT_TEST') !== 'true') {",
                   "  pm.test.skip('LOGIN-10 rate limit (skipped: set RUN_RATE_LIMIT_TEST=true to run it)');",
@@ -626,6 +626,9 @@
                   "  });",
                   "  return;",
                   "}",
+                  "",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) {}",
                   "const attempt = Number(pm.collectionVariables.get('L10_COUNT') || 0) + 1;",
                   "pm.collectionVariables.set('L10_COUNT', attempt);",
                   "if (pm.response.code === 429) {",
@@ -648,6 +651,7 @@
     },
     {
       "name": "LOGIN-12 | Organization account is recognised as an organization",
+      "description": "The app does not put a 'role' in the token. The role is decided by which table has a row for the user, so that is what is checked.",
       "item": [
         {
           "name": "LOGIN-12 1/3 - Sign in as the org account",
@@ -784,14 +788,147 @@
             }
           ]
         }
-      ],
-      "description": "The app does not put a 'role' in the token. The role is decided by which table has a row for the user, so that is what is checked."
+      ]
     },
     {
-      "name": "LOGIN-24 | Pages and data are protected when there is no session",
+      "name": "LOGIN-22 | Credential login for a Google-registered account is rejected",
+      "description": "Only the credential half of LOGIN-22 can run in Postman (the Google half needs a real Google code: see Login.backend.oauth-callback.test.ts). SKIPPED until a Google-only seed account exists (GOOGLE_ONLY_EMAIL). The sheet's 'tell the user which method to use' message is not built yet, so that check is skipped.",
       "item": [
         {
-          "name": "LOGIN-24 - GET /landing with no session",
+          "name": "LOGIN-22 - Credential login for the Google-only account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{SUPABASE_KEY}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{SUPABASE_URL}}/auth/v1/token?grant_type=password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{GOOGLE_ONLY_EMAIL}}\", \"password\": \"{{GOOGLE_ONLY_PASSWORD}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Optional account. Leave GOOGLE_ONLY_EMAIL empty in the environment file to skip LOGIN-22.",
+                  "if (!pm.environment.get('GOOGLE_ONLY_EMAIL')) {",
+                  "  pm.test.skip('LOGIN-22 skipped (no GOOGLE_ONLY_EMAIL in the environment file)');",
+                  "  return;",
+                  "}",
+                  "",
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) {}",
+                  "pm.test('LOGIN-22 the credential login is rejected (HTTP 400/403) and no session is returned', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 403]);",
+                  "  pm.expect(body).to.not.have.property('access_token');",
+                  "});",
+                  "// SKIPPED: the provider-mismatch message is not built yet (Supabase only says 'Invalid login credentials').",
+                  "pm.test.skip('LOGIN-22 the message tells the user to log in with the method used at sign-up');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "LOGIN-27 | Pages, API paths and data are protected when there is no session",
+      "description": "NOTE: the app has no /api/orders or /api/products routes. Its proxy sends every non-public path without a session to '/' with HTTP 307, so that is what is checked (the sheet's 401 does not apply).",
+      "item": [
+        {
+          "name": "LOGIN-27 - GET /api/orders with no token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{APP_URL}}/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "pm.test('LOGIN-27 GET /api/orders without a session is redirected (HTTP 307) to \"/\" and returns no data', () => {",
+                  "  pm.response.to.have.status(307);",
+                  "  pm.expect(pm.response.headers.get('Location') || '').to.match(/^(https?:\\/\\/[^\\/]+\\/?|\\/)$/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "LOGIN-27 - POST /api/products with no token",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{APP_URL}}/api/products"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "pm.test('LOGIN-27 POST /api/products without a session is redirected (HTTP 307) to \"/\" and returns no data', () => {",
+                  "  pm.response.to.have.status(307);",
+                  "  pm.expect(pm.response.headers.get('Location') || '').to.match(/^(https?:\\/\\/[^\\/]+\\/?|\\/)$/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "LOGIN-27 - GET /landing with no session",
           "request": {
             "method": "GET",
             "header": [],
@@ -812,7 +949,7 @@
                   "  return;",
                   "}",
                   "",
-                  "pm.test('LOGIN-24 GET /landing without a session is redirected (HTTP 307) to the home page \"/\"', () => {",
+                  "pm.test('LOGIN-27 GET /landing without a session is redirected (HTTP 307) to \"/\"', () => {",
                   "  pm.response.to.have.status(307);",
                   "  pm.expect(pm.response.headers.get('Location') || '').to.match(/^(https?:\\/\\/[^\\/]+\\/?|\\/)$/);",
                   "});"
@@ -825,7 +962,7 @@
           }
         },
         {
-          "name": "LOGIN-24 - GET /cart with no session",
+          "name": "LOGIN-27 - GET /cart with no session",
           "request": {
             "method": "GET",
             "header": [],
@@ -846,7 +983,7 @@
                   "  return;",
                   "}",
                   "",
-                  "pm.test('LOGIN-24 GET /cart without a session is redirected (HTTP 307) to the home page \"/\"', () => {",
+                  "pm.test('LOGIN-27 GET /cart without a session is redirected (HTTP 307) to \"/\"', () => {",
                   "  pm.response.to.have.status(307);",
                   "  pm.expect(pm.response.headers.get('Location') || '').to.match(/^(https?:\\/\\/[^\\/]+\\/?|\\/)$/);",
                   "});"
@@ -859,7 +996,7 @@
           }
         },
         {
-          "name": "LOGIN-24 - GET /dashboard with no session",
+          "name": "LOGIN-27 - GET /dashboard with no session",
           "request": {
             "method": "GET",
             "header": [],
@@ -880,7 +1017,7 @@
                   "  return;",
                   "}",
                   "",
-                  "pm.test('LOGIN-24 GET /dashboard without a session is redirected (HTTP 307) to the home page \"/\"', () => {",
+                  "pm.test('LOGIN-27 GET /dashboard without a session is redirected (HTTP 307) to \"/\"', () => {",
                   "  pm.response.to.have.status(307);",
                   "  pm.expect(pm.response.headers.get('Location') || '').to.match(/^(https?:\\/\\/[^\\/]+\\/?|\\/)$/);",
                   "});"
@@ -893,7 +1030,7 @@
           }
         },
         {
-          "name": "LOGIN-24 - GET /inventory with no session",
+          "name": "LOGIN-27 - GET /inventory with no session",
           "request": {
             "method": "GET",
             "header": [],
@@ -914,7 +1051,7 @@
                   "  return;",
                   "}",
                   "",
-                  "pm.test('LOGIN-24 GET /inventory without a session is redirected (HTTP 307) to the home page \"/\"', () => {",
+                  "pm.test('LOGIN-27 GET /inventory without a session is redirected (HTTP 307) to \"/\"', () => {",
                   "  pm.response.to.have.status(307);",
                   "  pm.expect(pm.response.headers.get('Location') || '').to.match(/^(https?:\\/\\/[^\\/]+\\/?|\\/)$/);",
                   "});"
@@ -927,7 +1064,7 @@
           }
         },
         {
-          "name": "LOGIN-24 - GET / (the public page stays public)",
+          "name": "LOGIN-27 - GET / (the public page stays public)",
           "request": {
             "method": "GET",
             "header": [],
@@ -948,7 +1085,7 @@
                   "  return;",
                   "}",
                   "",
-                  "pm.test('LOGIN-24 GET / without a session is allowed (HTTP 200)', () => pm.response.to.have.status(200));"
+                  "pm.test('LOGIN-27 GET / without a session is allowed (HTTP 200)', () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -958,7 +1095,7 @@
           }
         },
         {
-          "name": "LOGIN-24 - Database: Student table with NO token",
+          "name": "LOGIN-27 - Database: Student table with NO token",
           "request": {
             "method": "GET",
             "header": [
@@ -984,7 +1121,7 @@
                   "  return;",
                   "}",
                   "",
-                  "pm.test('LOGIN-24 the database gives an anonymous request no Student rows', () => {",
+                  "pm.test('LOGIN-27 the database gives an anonymous request no Student rows', () => {",
                   "  // Either the request is refused, or row-level security hides every row.",
                   "  pm.expect(pm.response.code).to.be.oneOf([200, 401, 403]);",
                   "  if (pm.response.code === 200) pm.expect(pm.response.json()).to.eql([]);",
@@ -997,10 +1134,11 @@
       ]
     },
     {
-      "name": "LOGIN-25 | Expired, tampered and malformed tokens are rejected",
+      "name": "LOGIN-28 | Expired, tampered and malformed tokens are rejected",
+      "description": "NOTE: the app has no /api/orders route, so the tokens are sent to the Supabase database API (HTTP 401) and the malformed cookie to a protected page (HTTP 307 to '/').",
       "item": [
         {
-          "name": "LOGIN-25 - GET /dashboard with a malformed session cookie",
+          "name": "LOGIN-28 - GET /dashboard with a malformed session cookie",
           "request": {
             "method": "GET",
             "header": [
@@ -1026,7 +1164,7 @@
                   "  return;",
                   "}",
                   "",
-                  "pm.test('LOGIN-25 a malformed session cookie is treated as logged out (HTTP 307 to \"/\")', () => {",
+                  "pm.test('LOGIN-28 a malformed session cookie is treated as logged out (HTTP 307 to \"/\")', () => {",
                   "  pm.response.to.have.status(307);",
                   "  pm.expect(pm.response.headers.get('Location') || '').to.match(/^(https?:\\/\\/[^\\/]+\\/?|\\/)$/);",
                   "});"
@@ -1039,7 +1177,7 @@
           }
         },
         {
-          "name": "LOGIN-25 (setup) - Sign in as the student to build a tampered token",
+          "name": "LOGIN-28 (setup) - Sign in as the student to build a tampered token",
           "request": {
             "method": "POST",
             "header": [
@@ -1090,26 +1228,19 @@
                   "  return;",
                   "}",
                   "",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) {}",
                   "const enc = (obj) => CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)))",
                   "  .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
-                  "",
-                  "// Malformed token: not a token at all.",
                   "pm.collectionVariables.set('MALFORMED_TOKEN', 'garbage');",
-                  "",
-                  "// Expired token: says it expired an hour ago (the signature is fake, so it is invalid anyway).",
                   "const now = Math.floor(Date.now() / 1000);",
                   "pm.collectionVariables.set('EXPIRED_TOKEN', [",
                   "  enc({ alg: 'HS256', typ: 'JWT' }),",
                   "  enc({ role: 'authenticated', sub: '00000000-0000-0000-0000-000000000000', exp: now - 3600 }),",
                   "  'invalid-signature',",
                   "].join('.'));",
-                  "",
-                  "let body = {};",
-                  "try { body = pm.response.json(); } catch (e) {}",
-                  "pm.test('LOGIN-25 (setup) the student signs in', () => pm.response.to.have.status(200));",
+                  "pm.test('LOGIN-28 (setup) the student signs in', () => pm.response.to.have.status(200));",
                   "if (!body.access_token) return; // the tampered-token request below then reports the failed setup",
-                  "",
-                  "// Tampered token: a real token whose payload is edited (role -> service_role), old signature kept.",
                   "const parts = body.access_token.split('.');",
                   "let b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');",
                   "while (b64.length % 4) b64 += '=';",
@@ -1123,7 +1254,7 @@
           ]
         },
         {
-          "name": "LOGIN-25 - Database with a malformed token",
+          "name": "LOGIN-28 - Database with a malformed token",
           "request": {
             "method": "GET",
             "header": [
@@ -1154,19 +1285,19 @@
                   "}",
                   "",
                   "if (!pm.collectionVariables.get('MALFORMED_TOKEN')) {",
-                  "  pm.test('LOGIN-25 the a malformed token could not be built, because the LOGIN-25 (setup) sign-in failed', () => {",
-                  "    pm.expect.fail('Fix the LOGIN-25 (setup) request first');",
+                  "  pm.test('LOGIN-28 the malformed token could not be built, because the LOGIN-28 (setup) sign-in failed', () => {",
+                  "    pm.expect.fail('Fix the LOGIN-28 (setup) request first');",
                   "  });",
                   "  return;",
                   "}",
-                  "pm.test('LOGIN-25 the database rejects a malformed token (HTTP 401)', () => pm.response.to.have.status(401));"
+                  "pm.test('LOGIN-28 the database rejects a malformed token (HTTP 401)', () => pm.response.to.have.status(401));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "LOGIN-25 - Database with an expired token",
+          "name": "LOGIN-28 - Database with an expired token",
           "request": {
             "method": "GET",
             "header": [
@@ -1197,19 +1328,19 @@
                   "}",
                   "",
                   "if (!pm.collectionVariables.get('EXPIRED_TOKEN')) {",
-                  "  pm.test('LOGIN-25 the an expired token could not be built, because the LOGIN-25 (setup) sign-in failed', () => {",
-                  "    pm.expect.fail('Fix the LOGIN-25 (setup) request first');",
+                  "  pm.test('LOGIN-28 the expired token could not be built, because the LOGIN-28 (setup) sign-in failed', () => {",
+                  "    pm.expect.fail('Fix the LOGIN-28 (setup) request first');",
                   "  });",
                   "  return;",
                   "}",
-                  "pm.test('LOGIN-25 the database rejects an expired token (HTTP 401)', () => pm.response.to.have.status(401));"
+                  "pm.test('LOGIN-28 the database rejects a expired token (HTTP 401)', () => pm.response.to.have.status(401));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "LOGIN-25 - Database with a tampered token",
+          "name": "LOGIN-28 - Database with a tampered token",
           "request": {
             "method": "GET",
             "header": [
@@ -1240,12 +1371,173 @@
                   "}",
                   "",
                   "if (!pm.collectionVariables.get('TAMPERED_TOKEN')) {",
-                  "  pm.test('LOGIN-25 the a tampered token could not be built, because the LOGIN-25 (setup) sign-in failed', () => {",
-                  "    pm.expect.fail('Fix the LOGIN-25 (setup) request first');",
+                  "  pm.test('LOGIN-28 the tampered token could not be built, because the LOGIN-28 (setup) sign-in failed', () => {",
+                  "    pm.expect.fail('Fix the LOGIN-28 (setup) request first');",
                   "  });",
                   "  return;",
                   "}",
-                  "pm.test('LOGIN-25 the database rejects a tampered token (role edited) (HTTP 401)', () => pm.response.to.have.status(401));"
+                  "pm.test('LOGIN-28 the database rejects a tampered token (HTTP 401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "LOGIN-35 | Two simultaneous logins for the same account both work",
+      "description": "NOTE: the sheet calls GET /api/profile; the app has no such route, so the profile is read from the Student table with each token (same check the app's account type uses).",
+      "item": [
+        {
+          "name": "LOGIN-35 1/3 - Two sign-ins at the same time",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{SUPABASE_KEY}}"
+              }
+            ],
+            "url": "{{SUPABASE_URL}}/auth/v1/settings"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('L35_TOKEN_1');",
+                  "pm.collectionVariables.unset('L35_TOKEN_2');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "// Fires TWO sign-ins for the same account at the same moment (pm.sendRequest runs them in parallel).",
+                  "const url = pm.environment.get('SUPABASE_URL') + '/auth/v1/token?grant_type=password';",
+                  "const options = () => ({",
+                  "  url: url, method: 'POST',",
+                  "  header: { apikey: pm.environment.get('SUPABASE_KEY'), 'Content-Type': 'application/json' },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('STUDENT_EMAIL'), password: pm.environment.get('STUDENT_PASSWORD') }) },",
+                  "});",
+                  "const results = [];",
+                  "let finished = 0;",
+                  "[0, 1].forEach((index) => pm.sendRequest(options(), (error, response) => {",
+                  "  results[index] = { error, response };",
+                  "  if (++finished === 2) check();",
+                  "}));",
+                  "function check() {",
+                  "  results.forEach((result, index) => {",
+                  "    const n = index + 1;",
+                  "    pm.test('LOGIN-35 simultaneous sign-in #' + n + ' returns 200 and a session (no 500 / conflict)', () => {",
+                  "      pm.expect(result.error, 'request error').to.equal(null);",
+                  "      pm.expect(result.response.code).to.equal(200);",
+                  "      const json = result.response.json();",
+                  "      pm.expect(json.access_token, 'access_token').to.be.a('string').and.have.length.above(10);",
+                  "    });",
+                  "    if (!result.error && result.response.code === 200) {",
+                  "      const json = result.response.json();",
+                  "      pm.collectionVariables.set('L35_TOKEN_' + n, json.access_token);",
+                  "      pm.collectionVariables.set('L35_ID', json.user && json.user.id);",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "LOGIN-35 2/3 - Use token #1 (profile read)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{SUPABASE_KEY}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{L35_TOKEN_1}}"
+              }
+            ],
+            "url": "{{SUPABASE_URL}}/rest/v1/Student?select=student_id&student_id=eq.{{L35_ID}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "pm.test('LOGIN-35 token #1 is usable: HTTP 200 and the same student profile', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json();",
+                  "  pm.expect(rows).to.have.lengthOf(1);",
+                  "  pm.expect(rows[0].student_id).to.eql(pm.collectionVariables.get('L35_ID'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "LOGIN-35 3/3 - Use token #2 (profile read)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{SUPABASE_KEY}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{L35_TOKEN_2}}"
+              }
+            ],
+            "url": "{{SUPABASE_URL}}/rest/v1/Student?select=student_id&student_id=eq.{{L35_ID}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "pm.test('LOGIN-35 token #2 is usable: HTTP 200 and the same student profile', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json();",
+                  "  pm.expect(rows).to.have.lengthOf(1);",
+                  "  pm.expect(rows[0].student_id).to.eql(pm.collectionVariables.get('L35_ID'));",
+                  "});"
                 ]
               }
             }
