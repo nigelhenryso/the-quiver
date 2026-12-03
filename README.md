@@ -8,8 +8,6 @@
 
 ---
 
-## 📸 Screenshots
-
 ### Student Side
 
 <table>
@@ -111,6 +109,7 @@ Open [http://localhost:3000](http://localhost:3000)
 
 ---
 
-## 👥 Team
+## Team
 
 Developed by **STSWENG Group 010** for STSWENG at De La Salle University.
+
