@@ -202,8 +202,8 @@ export async function getCheckout(
   const cart = carts[0];
 
   const { data: student } = await supabase.from(STUDENT_TABLE)
-    .select("first_name, last_name, contact_no").eq("student_id", studentId)
-    .maybeSingle<{ first_name: string | null; last_name: string | null; contact_no: string | null }>();
+    .select("first_name, last_name, dlsu_email, personal_email, contact_no").eq("student_id", studentId)
+    .maybeSingle<{ first_name: string | null; last_name: string | null; dlsu_email: string | null; personal_email: string | null; contact_no: string | null }>();
 
   const resolve = await resolveProductMedia(supabase, cartImageRefs(carts));
 
@@ -217,6 +217,8 @@ export async function getCheckout(
     selectedIds: cart.OrderCartItem.filter((item) => wanted.has(item.cart_item_id)).map((item) => item.cart_item_id),
     student: {
       name: [student?.first_name, student?.last_name].filter(Boolean).join(" ") || "Student",
+      dlsuEmail: student?.dlsu_email ?? null,
+      personalEmail: student?.personal_email ?? null,
       contactNo: student?.contact_no ?? null,
     },
     pickupContact,
@@ -237,7 +239,6 @@ type OrderRow = {
     total_cost: number | string;
     Inventory: { ProductVariant: VariantRow | null } | null;
   }[];
-  discount: number | string | null;
   maya_checkout_id: string | null;
   Payment: {
     payment_id: string;
@@ -253,7 +254,7 @@ type OrderRow = {
 
 // Product details for each line come from get_student_order_lines (see withOrderedProducts), not from this embed:
 // Product RLS hides members-only / unpublished products, but a student can always see what they ordered.
-const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, pickup_venues, discount, maya_checkout_id,
+const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, pickup_venues, maya_checkout_id,
   OrderInventory (order_inventory_id, quantity, total_cost),
   Payment (payment_id, amount, made_at, reference, receipt_number, PaymentMode (name)),
   Rating (rating)`;
@@ -358,7 +359,6 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
     totalCost: lines.reduce((sum, line) => sum + line.totalCost, 0),
     paid: row.Payment.length > 0,
     rating: rating?.rating ?? null,
-    discount: Number(row.discount ?? 0),
     paymentChoice: row.maya_checkout_id ? "online" : "ftf",
     payment: payment
       ? {

@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ORDER_INVENTORY_TABLE, ORDER_TABLE, ORGANIZATION_TABLE } from "@/src/lib/supabase/tables";
 import { lineImage, lineLabel, productName, variantParts, type LineRow } from "@/src/services/orgDashboardService";
 import { resolveProductMedia } from "@/src/services/productMedia";
-import type { OrderStatus } from "@/src/types/enums";
+import type { OrderStatus, PaymentModeType } from "@/src/types/enums";
 import type { OrgSales, SalesLine, SalesOrder } from "@/src/types/Sales";
 
 const UNCATEGORIZED = "Uncategorized";
@@ -21,7 +21,7 @@ type OrderRow = { // maps the order to the student who placed it and the payment
   status: OrderStatus | null;
   placed_at: string;
   Student: { first_name: string | null; last_name: string | null } | null;
-  Payment: { PaymentMode: { name: string } | null }[];
+  Payment: { PaymentMode: { name: string; type: PaymentModeType } | null }[];
 };
 
 function category(line: SalesLineRow) {
@@ -81,7 +81,7 @@ export async function getOrgSales(supabase: SupabaseClient, orgId: string): Prom
   if (orderIds.length > 0) {
     const { data, error } = await supabase
       .from(ORDER_TABLE)
-      .select("order_id, status, placed_at, Student!Order_student_id_fkey(first_name, last_name), Payment(PaymentMode(name))")
+      .select("order_id, status, placed_at, Student!Order_student_id_fkey(first_name, last_name), Payment(PaymentMode(name, type))")
       .in("order_id", orderIds)
       .order("placed_at", { ascending: false })
       .returns<OrderRow[]>();
@@ -99,6 +99,7 @@ export async function getOrgSales(supabase: SupabaseClient, orgId: string): Prom
       status: o.status,
       customerName: name || "Customer",
       paymentModes: [...new Set(modes)],
+      paidDigitally: o.Payment.some((p) => p.PaymentMode?.type === "DIGITAL"),
       lines,
       total: lines.reduce((sum, l) => sum + l.total, 0),
     };

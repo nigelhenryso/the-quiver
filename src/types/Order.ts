@@ -8,5 +8,4 @@ export type Order = {
     pickup_deadline: string | null; // set when the org marks it Ready for Pick up
     pickup_location: string | null;
     claimed_at: string | null;
-    discount: number | null; // null = no discount
 }

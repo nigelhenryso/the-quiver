@@ -41,7 +41,7 @@ export type CheckoutData = {
   /** The whole org cart; `selectedIds` are the lines chosen in the cart. */
   lines: CartLine[];
   selectedIds: string[];
-  student: { name: string; contactNo: string | null };
+  student: { name: string; dlsuEmail: string | null; personalEmail: string | null; contactNo: string | null };
   /** The organization's point person for pickups (null if the org hasn't set one). */
   pickupContact: PickupContact | null;
 };
@@ -81,7 +81,6 @@ export type StudentOrder = {
   totalCost: number;
   paid: boolean;
   rating: number | null;
-  discount: number;
   /** How the student chose to pay at checkout. */
   paymentChoice: "online" | "ftf";
   payment: StudentOrderPayment | null;
