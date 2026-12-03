@@ -12,8 +12,15 @@ export const metadata = {
   title: "Edit Profile | The Quiver",
 };
 
-async function EditProfile() {
+type SearchParams = Promise<{ returnTo?: string }>;
+
+/** Only same-site paths, so the link can't send students to another site. */
+const safeReturnTo = (value?: string) =>
+  value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value : "/studentProfile";
+
+async function EditProfile({ searchParams }: { searchParams: SearchParams }) {
   await connection();
+  const { returnTo } = await searchParams;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/");
@@ -22,6 +29,7 @@ async function EditProfile() {
   if (!profile) redirect("/");
   return (
     <EditProfileForm
+      backHref={safeReturnTo(returnTo)}
       dlsuEmail={profile.dlsuEmail}
       firstName={profile.firstName}
       lastName={profile.lastName}
@@ -34,7 +42,7 @@ async function EditProfile() {
   );
 }
 
-export default function StudentEditProfilePage() {
+export default function StudentEditProfilePage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main className="min-h-screen bg-gradient-to-b from-white to-[#E4FFCB] px-4 pb-11 pt-8 sm:px-[30.5px] lg:px-[55px]">
       <header className="mb-[18px]">
@@ -42,7 +50,7 @@ export default function StudentEditProfilePage() {
         <p className="font-body text-[12px] text-[#9DC0A0]">Manage your account details.</p>
       </header>
       <Suspense fallback={<ProfileSkeleton />}>
-        <EditProfile />
+        <EditProfile searchParams={searchParams} />
       </Suspense>
     </main>
   );

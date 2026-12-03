@@ -19,9 +19,9 @@ const dateTimeFormat = new Intl.DateTimeFormat("en-PH", {
 export const formatOrderDate = (value: string) => dateFormat.format(new Date(value));
 const formatDeadline = (value: string) => dateTimeFormat.format(new Date(value));
 
-/** "Claimed: Nov 3, 2026" or "Claimed: N/A". */
+/** "Claimed: Nov 3, 2026", or null if the order hasn't been claimed yet. */
 export const claimedLabel = (order: Pick<StudentOrder, "claimedAt">) =>
-  `Claimed: ${order.claimedAt ? formatOrderDate(order.claimedAt) : "N/A"}`;
+  order.claimedAt ? `Claimed: ${formatOrderDate(order.claimedAt)}` : null;
 
 /** "Total 2 Items: ₱700.00" */
 export const totalLabel = (order: Pick<StudentOrder, "totalItems" | "totalCost">) =>
@@ -79,8 +79,8 @@ export default function OrderCard({ order, showStatus, onOpen }: { order: Studen
       </div>
 
       <div className="ml-4 flex shrink-0 flex-col items-end text-right font-body">
-        <p className="text-[12px] text-[#2F4531] lg:text-[14px]">{claimedLabel(order)}</p>
-        <p className="mt-[6.5px] font-heading text-[12px] text-[#199E72] lg:text-[15px]">{totalLabel(order)}</p>
+        {order.claimedAt && <p className="mb-[6.5px] text-[12px] text-[#2F4531] lg:text-[14px]">{claimedLabel(order)}</p>}
+        <p className="font-heading text-[12px] text-[#199E72] lg:text-[15px]">{totalLabel(order)}</p>
         {order.status === "Claimed" && (order.rating ? (
           <p className="mt-[9.5px] flex items-center gap-1 text-[12px] font-bold text-[#199E72]" aria-label={`You rated this ${order.rating} out of 5`}>
             <Star aria-hidden="true" size={10} className="fill-[#199E72] text-[#199E72]" /> Rated {order.rating}/5
