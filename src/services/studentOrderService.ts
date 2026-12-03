@@ -237,7 +237,6 @@ type OrderRow = {
     total_cost: number | string;
     Inventory: { ProductVariant: VariantRow | null } | null;
   }[];
-  discount: number | string | null;
   maya_checkout_id: string | null;
   Payment: {
     payment_id: string;
@@ -253,7 +252,7 @@ type OrderRow = {
 
 // Product details for each line come from get_student_order_lines (see withOrderedProducts), not from this embed:
 // Product RLS hides members-only / unpublished products, but a student can always see what they ordered.
-const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, pickup_venues, discount, maya_checkout_id,
+const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, pickup_venues, maya_checkout_id,
   OrderInventory (order_inventory_id, quantity, total_cost),
   Payment (payment_id, amount, made_at, reference, receipt_number, PaymentMode (name)),
   Rating (rating)`;
@@ -358,7 +357,6 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
     totalCost: lines.reduce((sum, line) => sum + line.totalCost, 0),
     paid: row.Payment.length > 0,
     rating: rating?.rating ?? null,
-    discount: Number(row.discount ?? 0),
     paymentChoice: row.maya_checkout_id ? "online" : "ftf",
     payment: payment
       ? {

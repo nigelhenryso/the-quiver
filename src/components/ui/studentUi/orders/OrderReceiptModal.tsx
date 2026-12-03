@@ -41,7 +41,7 @@ export default function OrderReceiptModal({ order, onClose }: { order: StudentOr
   }, []);
 
   const subtotal = order.lines.reduce((sum, line) => sum + line.totalCost, 0);
-  const total = subtotal - order.discount;
+  const total = subtotal;
   const contact = order.pickupContact;
   const orgName = order.organization?.name ?? "Organization";
 
@@ -113,7 +113,6 @@ export default function OrderReceiptModal({ order, onClose }: { order: StudentOr
           <Section title="Summary">
             <dl>
               <Row label={`Subtotal (${order.totalItems} item${order.totalItems === 1 ? "" : "s"})`}>{peso(subtotal)}</Row>
-              {order.discount > 0 && <Row label="Discount">−{peso(order.discount)}</Row>}
               <div className="mt-1 flex justify-between gap-4 font-heading text-[14px] text-[#199E72] lg:text-[15px]">
                 <dt>Total</dt>
                 <dd>{peso(total)}</dd>
