@@ -193,9 +193,16 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
                   onChange={() => setPayment(option.value)}
                   className="peer sr-only"
                 />
-                {payment === option.value
-                  ? <MdRadioButtonChecked aria-hidden="true" size={25} className="shrink-0 text-[#2F4531] peer-focus-visible:rounded-full peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#199E72]" />
-                  : <MdRadioButtonUnchecked aria-hidden="true" size={25} className="shrink-0 text-[#2F4531] peer-focus-visible:rounded-full peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#199E72]" />}
+                {/* Both icons are stacked; the selected dot slowly fades in/out. */}
+                <span aria-hidden="true" className="grid shrink-0 text-[#2F4531] peer-focus-visible:rounded-full peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#199E72]">
+                  <MdRadioButtonUnchecked size={25} className="col-start-1 row-start-1" />
+                  <MdRadioButtonChecked
+                    size={25}
+                    className={`col-start-1 row-start-1 transition-opacity duration-700 ease-in-out motion-reduce:transition-none ${
+                      payment === option.value ? "opacity-100" : "opacity-0"
+                    }`}
+                  />
+                </span>
                 {option.label}
               </label>
             ))}

@@ -248,8 +248,8 @@ type OrderRow = {
     receipt_number: string | null;
     PaymentMode: { name: string } | null;
   }[];
-  // One-to-one (unique order_id) → PostgREST may embed an object instead of an array.
-  Rating: { rating: number }[] | { rating: number } | null;
+  /** One rating per product in the order. */
+  Rating: { product_id: string; rating: number }[] | null;
 };
 
 // Product details for each line come from get_student_order_lines (see withOrderedProducts), not from this embed:
@@ -257,7 +257,7 @@ type OrderRow = {
 const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, pickup_venues, maya_checkout_id,
   OrderInventory (order_inventory_id, quantity, total_cost),
   Payment (payment_id, amount, made_at, reference, receipt_number, PaymentMode (name)),
-  Rating (rating)`;
+  Rating (product_id, rating)`;
 
 /** An order as ORDER_SELECT returns it: lines without product details yet. */
 type BareOrderRow = Omit<OrderRow, "OrderInventory"> & {
@@ -329,12 +329,12 @@ function orderImageRefs(rows: OrderRow[]) {
 function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
   const products = row.OrderInventory.map((line) => line.Inventory?.ProductVariant?.Product).filter(Boolean) as ProductRow[];
   const orgRow = products.find((product) => product.Organization)?.Organization ?? null;
-  const rating = Array.isArray(row.Rating) ? row.Rating[0] : row.Rating;
   const lines = [...row.OrderInventory]
     .sort((a, b) => a.order_inventory_id.localeCompare(b.order_inventory_id))
     .map((line) => {
       const variant = line.Inventory?.ProductVariant ?? null;
       return {
+        productId: variant?.Product?.product_id ?? null,
         productName: variant?.Product?.name ?? "Unavailable product",
         variant: variant ? variantText(variant) : "",
         imageUrl: resolve(variant?.image_url ?? null) ?? resolve(coverImage(variant?.Product)),
@@ -344,6 +344,8 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
       };
     });
   const payment = row.Payment[0];
+  const ratings: Record<string, number> = Object.fromEntries((row.Rating ?? []).map((r) => [r.product_id, r.rating]));
+  const orderProducts = [...new Set(lines.flatMap((line) => line.productId ? [line.productId] : []))];
   return {
     id: row.order_id,
     reference: orderReference(row.order_id),
@@ -358,7 +360,10 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
     totalItems: lines.reduce((sum, line) => sum + line.quantity, 0),
     totalCost: lines.reduce((sum, line) => sum + line.totalCost, 0),
     paid: row.Payment.length > 0,
-    rating: rating?.rating ?? null,
+    ratings,
+    rating: orderProducts.length > 0 && orderProducts.every((id) => id in ratings)
+      ? orderProducts.reduce((sum, id) => sum + ratings[id], 0) / orderProducts.length
+      : null,
     paymentChoice: row.maya_checkout_id ? "online" : "ftf",
     payment: payment
       ? {

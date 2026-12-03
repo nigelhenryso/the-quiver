@@ -68,27 +68,43 @@ export async function placeOrder(
   return { ok: true, orderId, redirectTo: `/success?order=${orderId}&payment=ftf` };
 }
 
-/** Rates a claimed order (one rating per order, enforced by RLS + a unique index). */
-export async function submitRating(orderId: string, rating: number, comment: string): Promise<RatingResult> {
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { ok: false, message: "Select a star rating to continue." };
-  const trimmed = comment.trim();
-  if (trimmed.length > RATING_COMMENT_LIMIT) return { ok: false, message: `Comments can be up to ${RATING_COMMENT_LIMIT} characters.` };
+export type ProductRatingInput = { productId: string; rating: number; comment: string };
+
+/**
+ * Rates each product of a claimed order (one rating per product per order). All ratings are saved in one
+ * insert, so either every product is rated or none is. RLS checks the order is the student's, Claimed,
+ * and contains each product.
+ */
+export async function submitRatings(orderId: string, entries: ProductRatingInput[]): Promise<RatingResult> {
+  if (entries.length === 0) return { ok: false, message: "Rate at least one product." };
+  if (new Set(entries.map((entry) => entry.productId)).size !== entries.length) {
+    return { ok: false, message: "Each product can only be rated once." };
+  }
+  for (const entry of entries) {
+    if (!Number.isInteger(entry.rating) || entry.rating < 1 || entry.rating > 5) {
+      return { ok: false, message: "Select a star rating for every product to continue." };
+    }
+    if (entry.comment.trim().length > RATING_COMMENT_LIMIT) {
+      return { ok: false, message: `Comments can be up to ${RATING_COMMENT_LIMIT} characters.` };
+    }
+  }
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Please log in again." };
 
-  const { error } = await supabase.from(RATING_TABLE).insert({
+  const { error } = await supabase.from(RATING_TABLE).insert(entries.map((entry) => ({
     student_id: user.id,
     order_id: orderId,
-    rating,
-    comment: trimmed || null,
-  });
+    product_id: entry.productId,
+    rating: entry.rating,
+    comment: entry.comment.trim() || null,
+  })));
   if (error) {
-    console.error("Could not save rating", error);
-    if (error.code === "23505") return { ok: false, message: "You already rated this order." };
-    if (error.code === "42501") return { ok: false, message: "You can only rate orders you've claimed." };
-    return { ok: false, message: "Couldn't submit your rating. Try again." };
+    console.error("Could not save ratings", error);
+    if (error.code === "23505") return { ok: false, message: "You already rated one of these products for this order." };
+    if (error.code === "42501") return { ok: false, message: "You can only rate products from orders you've claimed." };
+    return { ok: false, message: "Couldn't submit your ratings. Try again." };
   }
 
   revalidatePath("/studentOrders");
