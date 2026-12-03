@@ -4,7 +4,7 @@ name: Test and Deploy The Quiver to Vercel
 on:
   push:
     branches:
-      - ops/update-main-workflow
+      - main
 
 jobs:
   deploy-to-vercel:
