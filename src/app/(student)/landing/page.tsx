@@ -7,7 +7,7 @@ import { createClient } from "@/src/lib/supabase/server";
 import { getExploreProducts, getPreOrderProducts, getYourOrgProducts } from "@/src/services/studentDashboardService";
 
 export const metadata = {
-  title: "Home",
+  title: "Home | The Quiver",
 };
 
 export default function StudentHomePage() {
