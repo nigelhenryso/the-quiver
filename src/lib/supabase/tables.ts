@@ -1,0 +1,19 @@
+/** Supabase table names (see src/types for the row shapes). */
+export const STUDENT_TABLE = 'Student';
+export const STUDENT_AFFILIATION_TABLE = 'StudentAffiliation';
+export const ORGANIZATION_TABLE = 'Organization';
+export const CATEGORY_TABLE = 'Category';
+export const PRODUCT_TABLE = 'Product';
+export const PRODUCT_IMAGE_TABLE = 'ProductImage';
+export const PRODUCT_VARIANT_TABLE = 'ProductVariant';
+export const INVENTORY_TABLE = 'Inventory';
+export const ORDER_TABLE = 'Order';
+export const ORDER_INVENTORY_TABLE = 'OrderInventory';
+export const PAYMENT_TABLE = 'Payment';
+export const PAYMENT_MODE_TABLE = 'PaymentMode';
+export const ORDER_CART_TABLE = 'OrderCart';
+export const ORDER_CART_ITEM_TABLE = 'OrderCartItem';
+export const PRE_ORDER_TABLE = 'PreOrder';
+export const RATING_TABLE = 'Rating';
+export const RATING_IMAGE_TABLE = 'RatingImage';
+export const NOTIFICATION_TABLE = 'Notification';

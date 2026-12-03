@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from "react";
 import { Header } from "../components/ui/Header";
 import { HeroSection } from "../components/ui/LandingPage/HeroSection";
 import { OrgSlider } from "../components/ui/LandingPage/OrgSlider";
@@ -7,21 +8,25 @@ import { FAQSection } from "../components/ui/LandingPage/FAQSection";
 import { Footer } from "../components/ui/Footer";
 
 export default function Home() {
+  const [modal, setModal] = useState<"login" | "signup" | null>(null);
+
   return (
     <main className="flex flex-col w-full">
       <header className="fixed top-0 left-0 z-50 w-full">
         <Header
           loggedIn={false}
-          onLogin={() => console.log("Log in clicked")}
-          onCreateAccount={() => console.log("Sign up clicked")}
+          onLogin={() => setModal("login")}
+          onCreateAccount={() => setModal("signup")}
         />
       </header>
       
 
       <div className="flex w-full flex-col pt-[80px] gap-[50px] p-[20px] pt-[40px]">
-        <HeroSection />
+        <div id="home" className="scroll-mt-[100px]">
+          <HeroSection />
+        </div>
         <div className="border-b border-[#D4D4D4] w-[90%] mx-auto" />
-        <div className="flex flex-col items-center text-center">
+        <div id="about-us" className="flex scroll-mt-[100px] flex-col items-center text-center">
           <h1 className={`font-heading flex flex-row items-center whitespace-nowrap text-[64px] font-normal text-[#000000]`}>
             What is <span className="ml-4 text-[#199E72]">The Quiver</span>?
           </h1>
@@ -33,12 +38,10 @@ export default function Home() {
         
         <OrgSlider />
         <div className="border-b border-[#D4D4D4] w-[90%] mx-auto" />
-          <div className="m-8">
+          <div id="faqs" className="m-8 scroll-mt-[100px]">
             <FAQSection/>
           </div>
       </div>
-
-      <Footer/>
     </main>
   );
 }

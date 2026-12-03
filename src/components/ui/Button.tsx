@@ -18,6 +18,7 @@ export interface ButtonProps {
   hoverBackgroundColor?: string;
   fontSize: number
   logoDir?: boolean //0 if left; 1 if right
+  disabled?: boolean;
   onClick?: () => void;
 }
 
@@ -38,6 +39,7 @@ export const Button = ({
   hoverTextColor,
   fontSize,
   logoDir,
+  disabled = false,
   onClick,
 }: ButtonProps) => {
   const [isHovered, setIsHovered] = useState(false);
@@ -60,15 +62,16 @@ export const Button = ({
 
   var buttonClass = `font-heading  w-full flex shrink-0 flex-row items-center justify-center gap-[5px] whitespace-nowrap transition-colors duration-300 ease-in-out cursor-pointer`;
   if (type === "nav"){
-    buttonClass = `font-heading w-fit flex shrink-0 flex-row items-center justify-center gap-[5px] whitespace-nowrap transition-colors duration-300 ease-in-out cursor-pointer`;
+    buttonClass = `font-body w-fit flex shrink-0 flex-row items-center justify-center gap-[5px] whitespace-nowrap transition-colors duration-300 ease-in-out cursor-pointer`;
   }
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className={buttonClass}
+      className={`${buttonClass} disabled:cursor-not-allowed disabled:opacity-60`}
       style={buttonStyle}
     >
       {Logo && !logoDir && (

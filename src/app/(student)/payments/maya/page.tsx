@@ -1,0 +1,89 @@
+// Maya Checkout (sandbox) return page: /payments/maya?order=<order_id>&result=success|failure|cancel|error
+// Confirms the payment with Maya (never trusts `result` alone), records it, then shows the success page.
+// If Checkout couldn't open, the order is undone right away. After a failed / cancelled payment the order is
+// kept (and can be paid again) until its Maya checkout expires; then it's undone: stock goes back and the
+// items return to the cart.
+
+import { Suspense } from "react";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { MdOutlinePayments } from "react-icons/md";
+import PayOnlineButton from "@/src/components/ui/studentUi/orders/PayOnlineButton";
+import { createClient } from "@/src/lib/supabase/server";
+import { confirmMayaPayment } from "@/src/services/onlinePaymentService";
+import { orderReference } from "@/src/services/studentOrderService";
+
+export const metadata = {
+  title: "Payment | The Quiver",
+};
+
+type SearchParams = Promise<{ order?: string; result?: string }>;
+
+const HEADLINE: Record<string, string> = {
+  cancel: "Payment Cancelled.",
+  failure: "Payment Failed.",
+  error: "Couldn't Open Maya Checkout.",
+};
+
+async function MayaReturn({ searchParams }: { searchParams: SearchParams }) {
+  await connection();
+  const { order: orderId, result = "" } = await searchParams;
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/");
+  if (!orderId) redirect("/studentOrders");
+
+  const check = await confirmMayaPayment(supabase, user.id, orderId);
+  if (check.status === "paid") redirect(`/success?order=${orderId}&payment=online`);
+  // Gone after a failed payment = already undone (ex: Checkout never opened, or this page was refreshed later).
+  const cancelled = check.status === "cancelled" || (check.status === "not_found" && result in HEADLINE);
+  if (check.status === "not_found" && !cancelled) redirect("/studentOrders");
+
+  const buttonClass =
+    "flex h-[47px] w-[189.5px] items-center justify-center rounded-[9px] border border-[#00B775] bg-[#008A58] font-heading text-[15px] text-white transition hover:bg-[#00754B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2F4531]";
+
+  if (cancelled) {
+    return (
+      <div className="mx-auto w-full max-w-[590px]">
+        <div className="flex min-h-[314.5px] flex-col items-center justify-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 pb-[36px] pt-[27px] text-center font-heading text-[15.5px] text-[#199E72] shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:text-[21px]">
+          <MdOutlinePayments aria-hidden="true" size={75} />
+          <h1 className="mt-[24px]">{HEADLINE[result] ?? "Payment Not Completed."}</h1>
+          <p>Nothing was charged, and your order was not placed.</p>
+          <p>Your items are back in your cart.</p>
+        </div>
+        <div className="mt-[32.5px] flex flex-wrap items-start justify-center gap-x-[122.5px] gap-y-6">
+          <Link href="/cart" className={buttonClass}>Back to Cart</Link>
+          <Link href="/studentOrders" className={buttonClass}>Return to Orders Page</Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[590px]">
+      <div className="flex min-h-[314.5px] flex-col items-center justify-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 pb-[36px] pt-[27px] text-center font-heading text-[15.5px] text-[#199E72] shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:text-[21px]">
+        <MdOutlinePayments aria-hidden="true" size={75} />
+        <h1 className="mt-[24px]">{HEADLINE[result] ?? "Payment Not Completed."}</h1>
+        <p>Your order isn&apos;t paid yet. You can try paying again.</p>
+        <p>If it&apos;s still unpaid an hour after you opened Maya, it&apos;s cancelled and the items go back to your cart.</p>
+        {check.message && <p className="mt-3 font-body text-[12px] text-[#B3261E]">{check.message}</p>}
+        <p className="mt-4 font-body text-[12px] text-[#69856C]">Order Reference ID# {orderReference(orderId)}</p>
+      </div>
+      <div className="mt-[32.5px] flex flex-wrap items-start justify-center gap-x-[122.5px] gap-y-6">
+        <PayOnlineButton orderId={orderId} className={buttonClass} />
+        <Link href="/studentOrders" className={buttonClass}>Return to Orders Page</Link>
+      </div>
+    </div>
+  );
+}
+
+export default function MayaReturnPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <main className="min-h-[calc(100vh-36px)] bg-gradient-to-b from-white to-[#E4FFCB] px-5 pb-[89.5px] pt-[60px] lg:pt-[81.5px]">
+      <Suspense fallback={<div role="status" aria-label="Confirming payment" className="mx-auto h-[314.5px] w-full max-w-[590px] animate-pulse rounded-[7.5px] bg-[#E6F8DF]" />}>
+        <MayaReturn searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}

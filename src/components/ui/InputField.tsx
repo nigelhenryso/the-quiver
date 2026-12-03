@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Info } from 'lucide-react';
 import { OpenEye, ClosedEye } from './logos';
 
 
@@ -13,6 +14,13 @@ export interface InputFieldProps {
   inputBackgroundColor: string;
   fontSize: number;
   options?: string[];
+  value?: string;
+  disabled?: boolean;
+  autoComplete?: string;
+  required?: boolean;
+  /** Shows an info icon next to the label with this text as a hover/focus tooltip. */
+  info?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
   onClick?: () => void;
   onChange?: (value: string) => void;
 }
@@ -28,6 +36,12 @@ export const InputField = ({
   inputBackgroundColor,
   fontSize = 12,
   options,
+  value,
+  disabled = false,
+  autoComplete,
+  inputMode,
+  required,
+  info,
   onClick,
   onChange,
 }: InputFieldProps) => {
@@ -35,8 +49,10 @@ export const InputField = ({
   const [showPassword, setShowPassword] = useState(false);
 
   const isPassword = inputType === 'password';
+  const isDate = inputType === 'date';
   const isDropdown = options !== undefined;
 
+  /** Updates the field's own value and passes it up to the parent's `onChange`. */
   const handleChange = (value: string) => {
     setInputValue(value);
     onChange?.(value);
@@ -53,27 +69,51 @@ export const InputField = ({
 
   return (
     <div className="input-field flex w-full flex-col gap-[3px] p-[5px]">
-      <label
-        htmlFor={inputName}
-        className={`font-body pl-[6px] font-bold`}
-        style={{
-          color: inputNameColor,
-          fontSize: `${fontSize}px`,
-        }}
-      >
-        {inputName}
-      </label>
+      <div className="flex items-center justify-between gap-[6px] px-[6px]">
+        <label
+          htmlFor={inputName}
+          className="font-body font-bold"
+          style={{
+            color: inputNameColor,
+            fontSize: `${fontSize}px`,
+          }}
+        >
+          {inputName}
+          {required && <span className="text-[#EF4444]"> *</span>}
+        </label>
 
+        {info && (
+          <span className="group relative inline-flex">
+            <button
+              type="button"
+              aria-label={`About ${inputName}`}
+              aria-describedby={`${inputName}-info`}
+              className="inline-flex cursor-help items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#CCF0E3]"
+            >
+              <Info width={fontSize - 2} height={fontSize - 2} color={inputNameColor} aria-hidden="true" />
+            </button>
+            <span
+              id={`${inputName}-info`}
+              role="tooltip"
+              className="font-body pointer-events-none invisible absolute bottom-full right-0 z-20 mb-2 w-64 rounded-[10px] bg-[#F5FEF2] px-3 py-2 text-[14px] font-normal leading-[18px] text-[#1F3D2B] opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+            >
+              {info}
+            </span>
+          </span>
+        )}
+      </div>
+      
       <div className="relative w-full">
         {isDropdown ? (
           <select
             id={inputName}
             name={inputName}
-            value={inputValue}
+            value={value ?? inputValue}
             onChange={(e) => handleChange(e.target.value)}
             onClick={onClick}
+            disabled={disabled}
             className={`${fieldClassName} cursor-pointer appearance-none pr-10 ${
-              inputValue ? '' : 'text-[var(--placeholder-color)]'
+              (value ?? inputValue) ? '' : 'text-[var(--placeholder-color)]'
             }`}
             style={{
               ...fieldStyle,
@@ -97,12 +137,25 @@ export const InputField = ({
             name={inputName}
             placeholder={placeholder}
             maxLength={maxLength}
-            value={inputValue}
+            disabled={disabled}
+            autoComplete={autoComplete}
+            inputMode={inputMode}
+            value={value ?? ''}
             onChange={(e) => handleChange(e.target.value)}
-            onClick={onClick}
-            className={`${fieldClassName} placeholder:text-[var(--placeholder-color)] ${
+            onClick={(e) => {
+              // Date inputs only open the calendar from the small icon; open it on any click.
+              if (isDate && !disabled) {
+                try {
+                  e.currentTarget.showPicker?.();
+                } catch {
+                  /* unsupported browser: falls back to the native icon */
+                }
+              }
+              onClick?.();
+            }}
+            className={`${fieldClassName} placeholder:text-[var(--placeholder-color)] disabled:cursor-not-allowed disabled:opacity-70 ${
               isPassword ? 'pr-10' : ''
-            }`}
+            } ${isDate ? 'cursor-pointer' : ''}`}
             style={{
               ...fieldStyle,
               '--placeholder-color': placeholderColor,
@@ -151,7 +204,7 @@ export const InputField = ({
             fontSize: `${fontSize}px`,
           }}
         >
-          {inputValue.length}/{maxLength}
+          {(value ?? inputValue).length}/{maxLength}
         </span>
       )}
     </div>
