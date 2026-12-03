@@ -13,6 +13,7 @@
 # testing
 /coverage
 *.postman_environment.local.json
+test-media/
 
 # next.js
 /.next/
