@@ -63,10 +63,10 @@
 
 | Layer | Technology |
 |---|---|
-| **Frontend** | [Next.js](https://nextjs.org/) (App Router), [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/) |
+| **Frontend** | [Next.js](https://nextjs.org/), [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/) |
 | **Styling** | [Tailwind CSS](https://tailwindcss.com/), Radix UI, React Icons, Lucide |
 | **Backend** | Next.js Server Actions & Route Handlers |
-| **Database & Auth** | [Supabase](https://supabase.com/) (PostgreSQL, Auth, Storage, Row Level Security) |
+| **Database & Auth** | [Supabase](https://supabase.com/) |
 | **Payments** | [Maya Checkout](https://developers.maya.ph/) (sandbox) |
 | **Testing** | Jest, Vitest |
 | **Deployment** | [Vercel](https://vercel.com/), Docker |
