@@ -19,13 +19,14 @@ export type SalesOrder = {
   status: OrderStatus | null;
   customerName: string;
   paymentModes: string[]; // empty = unpaid
+  paidDigitally: boolean; // has a DIGITAL payment (counts as a sale regardless of status)
   lines: SalesLine[]; // this org's lines only
   total: number; // this org's items only
 };
 
 export type OrgSales = {
   orgName: string;
-  orders: SalesOrder[]; // newest first, every status (page filters to Claimed, CSV to paid)
+  orders: SalesOrder[]; // newest first, every status (page filters with countsAsSale)
 };
 
 export type SalesRange = "Today" | "This Month" | "This Term" | "This Year" | "All-Time" | "Custom Range";
