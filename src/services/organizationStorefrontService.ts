@@ -3,6 +3,7 @@ import { isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { ORGANIZATION_TABLE, PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import type { HomeProduct } from "@/src/types/StudentDashboard";
 import { resolveProductMedia } from "./productMedia";
+import { getProductRatingSummaries } from "./productRatingService";
 
 type StorefrontOrganizationRow = {
   name: string;
@@ -67,13 +68,18 @@ export async function getOrganizationStorefront(supabase: SupabaseClient, orgId:
   const today = manilaToday();
   const rows = await getVisibleProducts(supabase, orgId, today);
   const logo = org.OrganizationImage[0]?.image_url ?? null;
-  const resolve = await resolveProductMedia(supabase, [org.banner_url, logo, ...rows.flatMap((row) => [
-    row.ProductImage[0]?.image_url ?? null, row.ProductVariant[0]?.image_url ?? null,
-  ])]);
+  const [resolve, ratings] = await Promise.all([
+    resolveProductMedia(supabase, [org.banner_url, logo, ...rows.flatMap((row) => [
+      row.ProductImage[0]?.image_url ?? null, row.ProductVariant[0]?.image_url ?? null,
+    ])]),
+    getProductRatingSummaries(supabase, rows.map((row) => row.product_id)),
+  ]);
   const products = rows.map((row): StorefrontProduct => ({
     id: row.product_id,
     productName: row.name,
     price: Number(row.price),
+    rating: ratings.get(row.product_id)?.averageRating ?? null,
+    reviewCount: ratings.get(row.product_id)?.reviewCount ?? 0,
     orgName: org.acronym || org.name,
     category: row.Category?.name?.trim() || "Others",
     createdAt: row.created_at,

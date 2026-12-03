@@ -2,7 +2,8 @@ export type HomeProduct = {
   id: number | string;
   productName: string;
   orgName: string;
-  rating?: number;
+  /** Average rating; null when the product has no ratings yet. */
+  rating?: number | null;
   reviewCount?: number;
   price: number;
   imgDir: string | null;
