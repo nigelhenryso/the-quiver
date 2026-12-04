@@ -7,8 +7,8 @@ export const DASHBOARD_PERIODS = ["Daily", "Weekly", "Monthly", "Termly", "Yearl
 export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
 
 export type DashboardStats = {
-  pendingPaymentVerification: number; // Pending orders that already have a payment
-  pendingClaim: number; // R4P orders
+  pendingPaymentVerification: number; // Processing orders (Orders page Processing tab)
+  pendingClaim: number; // Ready for Pickup + Unclaimed orders
 };
 
 export type Completion = {
