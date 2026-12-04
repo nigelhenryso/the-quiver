@@ -8,6 +8,7 @@ import type { ProductVariant } from "@/src/types/ProductVariant";
 import type { HomeOrgProducts } from "@/src/types/StudentDashboard";
 import { isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { resolveProductMedia } from "./productMedia";
+import { getProductRatingSummaries } from "./productRatingService";
 
 const ORGANIZATION_LIMIT = 3;
 const PRODUCTS_PER_ORGANIZATION = 20;
@@ -134,10 +135,16 @@ async function toOrgProductRows(
   supabase: SupabaseClient,
   organizations: OrganizationRow[],
 ): Promise<HomeOrgProducts[]> {
-  const resolveImage = await resolveProductMedia(
-    supabase,
-    organizations.flatMap(({ Product }) => Product.flatMap(productImageReferences)),
-  );
+  const [resolveImage, ratings] = await Promise.all([
+    resolveProductMedia(
+      supabase,
+      organizations.flatMap(({ Product }) => Product.flatMap(productImageReferences)),
+    ),
+    getProductRatingSummaries(
+      supabase,
+      organizations.flatMap(({ Product }) => Product.map((product) => product.product_id)),
+    ),
+  ]);
 
   const today = manilaToday();
   return organizations.map((org) => ({
@@ -146,11 +153,14 @@ async function toOrgProductRows(
     orgImageUrl: org.OrganizationImage[0]?.image_url,
     products: org.Product.map((product) => {
       const [cover, variant] = productImageReferences(product);
+      const rating = ratings.get(product.product_id);
       return {
         id: product.product_id,
         productName: product.name,
         orgName: org.acronym || org.name,
         price: Number(product.price),
+        rating: rating?.averageRating ?? null,
+        reviewCount: rating?.reviewCount ?? 0,
         imgDir: resolveImage(cover) ?? resolveImage(variant),
         isPreOrder: product.has_catalog_preorder,
         isPreOrderOpen: isPreOrderOpen(product, today),
