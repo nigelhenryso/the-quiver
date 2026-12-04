@@ -10,7 +10,7 @@
  * The page's own imports must be mocked by the test file (next/server, next/navigation, the Supabase
  * server client and, if wanted, the data functions) - see Dashboards.frontend.test.tsx.
  */
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, isValidElement, type ReactElement, type ReactNode, Children } from 'react';
 import { render } from '@testing-library/react';
 
 const isAsync = (type: unknown): type is (props: unknown) => Promise<ReactNode> =>
@@ -37,5 +37,5 @@ export const resolveServerTree = resolveNode;
 /** Calls the page function (the default export of page.tsx), resolves its async parts and renders it. */
 export async function renderServerPage(page: (props?: never) => ReactNode | Promise<ReactNode>) {
   const tree = await resolveNode(await page());
-  return render(<>{tree}</>);
+  return render(<>{Children.toArray(tree)}</>);
 }
