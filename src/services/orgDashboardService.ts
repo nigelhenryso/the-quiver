@@ -152,8 +152,10 @@ export async function getOrgDashboard(
     (linesByOrder.get(orderId) ?? []).reduce((sum, l) => sum + Number(l.total_cost), 0); //total number of orders
 
   const stats = {
-    pendingPaymentVerification: orders.filter((o) => o.status === "Processing" && o.Payment.length > 0).length, //n=numberof pending orders
-    pendingClaim: orders.filter((o) => o.status === "R4P" || o.status === "Unclaimed").length, //number of ready for pick up orders
+    // Same labels as the Orders page tabs the cards link to: every Processing order (paid online or pay-at-pickup),
+    // and every order waiting to be claimed (Ready for Pickup + Unclaimed).
+    pendingPaymentVerification: orders.filter((o) => o.status === "Processing").length,
+    pendingClaim: orders.filter((o) => o.status === "R4P" || o.status === "Unclaimed").length,
   };
 
   const bounds = periodBounds(now);
