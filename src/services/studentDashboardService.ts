@@ -6,7 +6,7 @@ import type { Product } from "@/src/types/Product";
 import type { ProductImage } from "@/src/types/ProductImage";
 import type { ProductVariant } from "@/src/types/ProductVariant";
 import type { HomeOrgProducts } from "@/src/types/StudentDashboard";
-import { isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
+import { hasPreOrderEnded, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { resolveProductMedia } from "./productMedia";
 import { getProductRatingSummaries } from "./productRatingService";
 
@@ -164,6 +164,7 @@ async function toOrgProductRows(
         imgDir: resolveImage(cover) ?? resolveImage(variant),
         isPreOrder: product.has_catalog_preorder,
         isPreOrderOpen: isPreOrderOpen(product, today),
+        isPreOrderClosed: product.has_catalog_preorder && hasPreOrderEnded(product, today),
       };
     }),
   }));

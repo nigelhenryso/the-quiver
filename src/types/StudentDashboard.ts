@@ -10,6 +10,7 @@ export type HomeProduct = {
   isPreOrder?: boolean;
   /** Today (Manila) is within the product's pre-order start–end dates. */
   isPreOrderOpen?: boolean;
+  isPreOrderClosed?: boolean;
 };
 
 export type HomeOrgProducts = {

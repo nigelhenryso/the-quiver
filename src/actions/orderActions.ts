@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { mayaReturnOrigin } from "@/src/lib/maya";
 import { createClient } from "@/src/lib/supabase/server";
 import { RATING_TABLE } from "@/src/lib/supabase/tables";
 import { cancelFailedOnlineOrder, startMayaCheckout } from "@/src/services/onlinePaymentService";
@@ -11,14 +11,6 @@ export type PlaceOrderResult = { ok: true; orderId: string; redirectTo: string }
 export type RatingResult = { ok: true } | { ok: false; message: string };
 
 const RATING_COMMENT_LIMIT = 500;
-
-/** This site's origin, for Maya's redirect URLs. */
-async function siteOrigin() {
-  const list = await headers();
-  const host = list.get("x-forwarded-host") ?? list.get("host") ?? "localhost:3000";
-  const protocol = list.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
-  return `${protocol}://${host}`;
-}
 
 /**
  * Places an order for the selected cart items (one organization) via the place_order RPC,
@@ -57,7 +49,7 @@ export async function placeOrder(
   revalidatePath("/studentOrders");
 
   if (payment === "online") {
-    const checkout = await startMayaCheckout(supabase, user.id, orderId, await siteOrigin());
+    const checkout = await startMayaCheckout(supabase, user.id, orderId, await mayaReturnOrigin());
     if (checkout.ok) return { ok: true, orderId, redirectTo: checkout.redirectUrl };
     // Maya couldn't start: undo the order so the stock isn't held and the items go back to the cart.
     // Safe without waiting for expiry: no Maya checkout exists for this order, so nothing can be paid.
@@ -116,6 +108,6 @@ export async function payOrderOnline(orderId: string): Promise<{ ok: true; redir
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Please log in again." };
-  const checkout = await startMayaCheckout(supabase, user.id, orderId, await siteOrigin());
+  const checkout = await startMayaCheckout(supabase, user.id, orderId, await mayaReturnOrigin());
   return checkout.ok ? { ok: true, redirectTo: checkout.redirectUrl } : { ok: false, message: checkout.message };
 }

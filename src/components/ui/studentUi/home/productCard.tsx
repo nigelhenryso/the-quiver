@@ -6,7 +6,7 @@ import { productCardClass, productImageClass } from "./carouselStyles";
 const cardClass = `${productCardClass} relative font-body transition-all duration-200 ease-in-out hover:border-[#004D31] hover:shadow-lg motion-safe:hover:scale-105 text-[#506552] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432]`;
 
 export default function HomeProductCard({ product, preOrderBadge = false }: { product: HomeProduct; preOrderBadge?: boolean }) {
-  if (product.isPreOrder && !product.isPreOrderOpen) {
+  if (product.isPreOrder && !product.isPreOrderOpen && !product.isPreOrderClosed) {
     return <div className={cardClass}><CardContent product={product} preOrderBadge={preOrderBadge} /></div>;
   }
 
@@ -21,7 +21,11 @@ function CardContent({ product, preOrderBadge = false }: { product: HomeProduct;
   const reviewCount = product.reviewCount ?? 0;
   return (
     <>
-      {preOrderBadge ? (
+      {product.isPreOrderClosed ? (
+        <span className="absolute left-0 top-3 z-10 rounded-r-md bg-gray-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
+          Closed for Pre-Orders
+        </span>
+      ) : preOrderBadge ? (
         <span className="absolute left-1 top-3 z-10 rounded-full bg-[#244432] px-2 py-1 text-[9px] font-bold text-white">PRE-ORDER</span>
       ) : product.isPreOrderOpen && (
         <span className="absolute left-0 top-3 z-10 rounded-r-md bg-[#76CC2A] px-2 py-0.5 text-[10px] font-bold text-white shadow-[1px_2px_4px_#233B2540]">

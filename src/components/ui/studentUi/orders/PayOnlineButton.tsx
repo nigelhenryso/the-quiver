@@ -5,7 +5,9 @@ import { payOrderOnline } from "@/src/actions/orderActions";
 import { keepSessionWhileAway } from "@/src/components/auth/SessionHeartbeat";
 
 /** Re-opens Maya Checkout for an unpaid order. */
-export default function PayOnlineButton({ orderId, className }: { orderId: string; className: string }) {
+export default function PayOnlineButton(props: { className: string } & (
+  { orderId: string } | { checkoutUrl: string }
+)) {
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   return (
@@ -15,14 +17,16 @@ export default function PayOnlineButton({ orderId, className }: { orderId: strin
         disabled={pending}
         onClick={() => startTransition(async () => {
           setMessage(null);
-          const result = await payOrderOnline(orderId);
+          const result = "checkoutUrl" in props
+            ? { ok: true as const, redirectTo: props.checkoutUrl }
+            : await payOrderOnline(props.orderId);
           if (!result.ok) setMessage(result.message);
           else {
             keepSessionWhileAway();
             window.location.assign(result.redirectTo);
           }
         })}
-        className={`${className} disabled:cursor-not-allowed disabled:opacity-60`}
+        className={`${props.className} disabled:cursor-not-allowed disabled:opacity-60`}
       >
         {pending ? "Opening Maya…" : "Pay with Maya"}
       </button>

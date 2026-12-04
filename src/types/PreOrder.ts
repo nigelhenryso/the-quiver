@@ -15,9 +15,9 @@ export type StudentPreOrder = {
   organization: OrgSummary;
   productId: string | null;
   productName: string;
-  editable: boolean;
   variant: string;
   imageUrl: string | null;
   quantity: number;
-  version: string;
+  totalCost: number | null;
+  paymentStatus: "legacy" | "pending" | "paid";
 };

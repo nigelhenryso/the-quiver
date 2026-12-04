@@ -39,7 +39,10 @@ export type PickupContact = {
 export type CheckoutData = {
   organization: OrgSummary;
   /** The whole org cart; `selectedIds` are the lines chosen in the cart. */
-  lines: CartLine[];
+  lines: (Pick<CartLine, "cartItemId" | "productName" | "variant" | "imageUrl" | "unitPrice" | "quantity" | "available"> & {
+    /** Pre-orders have no stock limit at checkout. */
+    stock: number | null;
+  })[];
   selectedIds: string[];
   student: { name: string; dlsuEmail: string | null; personalEmail: string | null; contactNo: string | null };
   /** The organization's point person for pickups (null if the org hasn't set one). */
