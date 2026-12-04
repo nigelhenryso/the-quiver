@@ -84,7 +84,7 @@ export async function getOrganizationStorefront(supabase: SupabaseClient, orgId:
     category: row.Category?.name?.trim() || "Others",
     createdAt: row.created_at,
     imgDir: resolve(row.ProductImage[0]?.image_url ?? null) ?? resolve(row.ProductVariant[0]?.image_url ?? null),
-    isPreOrder: row.has_catalog_preorder,
+    isPreOrder: isCatalogPreOrder(row, today),
     isPreOrderOpen: isPreOrderOpen(row, today),
     isPreOrderClosed: row.has_catalog_preorder && hasPreOrderEnded(row, today),
   }));

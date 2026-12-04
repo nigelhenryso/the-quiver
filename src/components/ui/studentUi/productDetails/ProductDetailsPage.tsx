@@ -17,7 +17,9 @@ async function Product({ params, preOrder }: { params: Params; preOrder: boolean
   if (!user) redirect("/");
 
   const product = await getProductDetails(supabase, decodeURIComponent(productId));
-  if (!product || product.isPreOrder !== preOrder) notFound();
+  if (!product) notFound();
+  if (preOrder && !product.isPreOrder) redirect(`/products/${encodeURIComponent(product.id)}`);
+  if (product.isPreOrder !== preOrder) notFound();
 
   const cartCount = preOrder ? 0 : await getOrgCartCount(supabase, user.id, product.organization.id);
 
