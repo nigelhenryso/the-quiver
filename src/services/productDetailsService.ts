@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isCatalogPreOrder, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { ORDER_CART_ITEM_TABLE, ORDER_CART_TABLE, PRODUCT_TABLE } from "@/src/lib/supabase/tables";
+import { isShirtCategory } from "@/src/types/Category";
 import type { ProductSize } from "@/src/types/enums";
 import type { ProductDetails, ProductMedia, ProductOptionGroup } from "@/src/types/ProductDetails";
 import { ONE_SIZE_OPTION_ID } from "@/src/types/ProductDetails";
@@ -150,7 +151,7 @@ export async function getProductDetails(supabase: SupabaseClient, productId: str
     productLine: catalog.product_line?.trim() || null,
     sizeChartUrl: resolve(catalog.size_chart_url),
     category: row.category,
-    isShirt: /shirt/i.test(row.category ?? ""),
+    isShirt: isShirtCategory(row.category),
     preOrder: isPreOrder
       ? {
         startDate: catalog.preorder_start_date,

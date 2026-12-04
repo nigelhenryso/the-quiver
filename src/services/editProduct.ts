@@ -10,6 +10,8 @@ export type EditableProduct = Product & {
   identity: EditIdentity;
   images: SavedMedia[];
   video: SavedMedia | null;
+  sizeChart: SavedMedia | null;
+  stock: number;
   variants: (Omit<VariantFields, "image" | "stock" | "existing"> & {
     stock: Record<string, string>;
     existing: NonNullable<VariantFields["existing"]>;
@@ -37,6 +39,7 @@ export async function getEditableProduct(supabase: SupabaseClient, productId: st
     ...images.map(({ image_url }) => image_url),
     ...variants.map(({ image_url }) => image_url),
     product.cover_video_path,
+    product.size_chart_url,
   ]);
   const media = (reference: string): SavedMedia => ({ reference, url: resolve(reference) });
   const identity: EditIdentity = { id: product.product_id, version: product.updated_at, basePrice: Number(product.price) };
@@ -51,11 +54,12 @@ export async function getEditableProduct(supabase: SupabaseClient, productId: st
       image: variant.image_url,
     };
     const isDefault = variant.name.trim() === DEFAULT_VARIANT_NAME;
-    if (variants.length === 1 && isDefault && !variant.size) {
-      identity.base = existing;
+    if (isDefault) {
+      if (variant.size) (identity.sizes ??= {})[variant.size] = existing;
+      else identity.base = existing;
       continue;
     }
-    const name = isDefault ? "" : variant.name;
+    const name = variant.name;
     const sizeKey = variant.size ?? "";
     const price = String(existing.price ?? product.price);
     // Keep a size-free variant separate from rows with a size selector.
@@ -77,6 +81,8 @@ export async function getEditableProduct(supabase: SupabaseClient, productId: st
     images: images.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity)
       || a.product_image_id.localeCompare(b.product_image_id)).map(({ image_url }) => media(image_url)),
     video: product.cover_video_path ? media(product.cover_video_path) : null,
+    sizeChart: product.size_chart_url ? media(product.size_chart_url) : null,
+    stock: variants.reduce((sum, variant) => sum + (variant.Inventory?.stock_quantity ?? 0), 0),
     variants: [...rows.values()].map((row) => ({ ...row, sizes: PRODUCT_SIZES.filter((size) => row.sizes.includes(size)) })),
   };
 }
