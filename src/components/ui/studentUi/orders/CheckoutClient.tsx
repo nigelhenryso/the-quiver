@@ -35,7 +35,7 @@ export default function CheckoutClient({ data, checkoutHref, backHref, preOrder 
   const router = useRouter();
   const [checked, setChecked] = useState(() => new Set(data.selectedIds));
   const [acknowledged, setAcknowledged] = useState(false);
-  const [payment, setPayment] = useState<PaymentChoice>("ftf");
+  const [payment, setPayment] = useState<PaymentChoice>(preOrder ? "online" : "ftf");
   const [pending, startTransition] = useTransition();
   // Same id for every submit of this checkout page, so a repeat can't create a second order.
   const [requestId] = useState(() => crypto.randomUUID());
@@ -61,11 +61,13 @@ export default function CheckoutClient({ data, checkoutHref, backHref, preOrder 
       return;
     }
     if (!acknowledged) {
-      showToast("error", "Please acknowledge that orders cannot be cancelled.");
+      showToast("error", `Please acknowledge that ${orderLabel} cannot be cancelled.`);
       return;
     }
     startTransition(async () => {
-      const result = await placeOrder(selected.map((line) => line.cartItemId), payment, acknowledged, requestId)
+      const result = await (preOrder
+        ? placePreOrder(preOrder, acknowledged, selected[0].unitPrice)
+        : placeOrder(selected.map((line) => line.cartItemId), payment, acknowledged, requestId))
         .catch(() => ({ ok: false as const, message: "Couldn't confirm your order. Try again." }));
       if (!result.ok) {
         showToast("error", result.message);
@@ -180,7 +182,7 @@ export default function CheckoutClient({ data, checkoutHref, backHref, preOrder 
             <DesignCheckbox
               checked={acknowledged}
               onChange={(event) => setAcknowledged(event.target.checked)}
-              label="I acknowledge that orders cannot be cancelled"
+              label={`I acknowledge that ${orderLabel} cannot be cancelled`}
             />
             I acknowledge
           </label>

@@ -1,8 +1,6 @@
 "use client";
 
-import { showToast } from "@/src/lib/toast";
-
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import type { StudentPreOrder } from "@/src/types/PreOrder";
 import { totalLabel } from "./OrderCard";
@@ -54,50 +52,7 @@ export default function PreOrdersClient({ orders, initialOrg }: { orders: Studen
     else groups.set(order.organization.id, { organization: order.organization, orders: [order] });
   }
   const [org, setOrg] = useState(initialOrg);
-  const [saved, setSaved] = useState<Record<string, SavedQuantity>>({});
-  const [drafts, setDrafts] = useState<Record<string, number>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [reviewing, setReviewing] = useState(false);
-  const [saving, startTransition] = useTransition();
   const activeOrg = org && groups.has(org) ? org : groups.keys().next().value ?? null;
-  const changes = orders.flatMap((order): QuantityChange[] => {
-    const previous = saved[order.id] ?? order;
-    const quantity = drafts[order.id];
-    return quantity === undefined || quantity === previous.quantity ? [] : [{ order, previous, quantity }];
-  });
-
-  function changeQuantity(order: StudentPreOrder, quantity: number) {
-    setDrafts((current) => ({ ...current, [order.id]: quantity }));
-  }
-
-  function review() {
-    setErrors({});
-    setReviewing(true);
-  }
-
-  function saveChanges() {
-    if (saving || changes.length === 0) return;
-    setErrors({});
-    startTransition(async () => {
-      const savedChanges: Record<string, SavedQuantity> = {};
-      const failedChanges: Record<string, string> = {};
-      for (const { order, previous, quantity } of changes) {
-        const result = await updateStudentPreOrder({ id: order.id, version: previous.version, quantity })
-          .catch(() => ({ ok: false as const, message: "Couldn't save this pre-order. Try again." }));
-        if (result.ok) savedChanges[order.id] = { quantity: result.quantity, version: result.version };
-        else failedChanges[order.id] = result.message;
-      }
-      setSaved((current) => ({ ...current, ...savedChanges }));
-      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !(id in savedChanges))));
-      setErrors(failedChanges);
-      if (Object.keys(failedChanges).length === 0) {
-        setReviewing(false);
-        showToast("success", "Pre-order quantities saved.");
-      } else {
-        showToast("error", "Some pre-order changes couldn’t be saved. Check the highlighted orders and try again.");
-      }
-    });
-  }
 
   function show(organizationId: string) {
     setOrg(organizationId);
@@ -105,7 +60,7 @@ export default function PreOrdersClient({ orders, initialOrg }: { orders: Studen
   }
 
   return (
-    <div className={`font-body ${changes.length ? "pb-24" : ""}`}>
+    <div className="font-body">
       <OrgTabs label="Pre-order organizations" activeId={activeOrg} tabs={[...groups.values()].map(({ organization }) => ({
         organization,
         onSelect: () => show(organization.id),

@@ -26,7 +26,6 @@ export default function ProductOverview({ product, initialCartCount }: { product
   );
   const [quantity, setQuantity] = useState(preOrder ? 1 : 0);
   const [cartCount, setCartCount] = useState(initialCartCount);
-  const [reserved, setReserved] = useState(false);
   const [pending, startTransition] = useTransition();
   const preOrderRequest = useRef<{ id: string; variantId: string; quantity: number } | null>(null);
 
@@ -68,7 +67,6 @@ export default function ProductOverview({ product, initialCartCount }: { product
   const maxPrice = prices.length ? Math.max(...prices) : product.price;
 
   function choose(groupKey: string, optionId: string) {
-    setReserved(false);
     setQuantity(minQuantity);
     setSelection((current) => {
       if (current[groupKey] === optionId) {
@@ -108,17 +106,11 @@ export default function ProductOverview({ product, initialCartCount }: { product
     if (preOrderRequest.current?.variantId !== selected.id || preOrderRequest.current.quantity !== quantity) {
       preOrderRequest.current = { id: crypto.randomUUID(), variantId: selected.id, quantity };
     }
-    const request = reservation.current;
-    startTransition(async () => {
-      const result = await reservePreOrder({ ...request, productId: product.id })
-        .catch(() => ({ ok: false as const, message: "Couldn't confirm your pre-order. Try again." }));
-      if (!result.ok) {
-        showToast("error", result.message);
-        return;
-      }
-      setReserved(true);
-      showToast("success", "Pre-order placed.");
-      router.push(`/studentPreOrders?${new URLSearchParams({ org: result.organizationId })}`);
+    const href = preOrderCheckoutHref({
+      preorder: product.id,
+      variant: selected.id,
+      quantity,
+      request: preOrderRequest.current.id,
     });
     startTransition(() => router.push(href));
   }
@@ -126,7 +118,7 @@ export default function ProductOverview({ product, initialCartCount }: { product
   const outOfStock = combinations.every((combination) => !available(combination));
   // Quantity unlocks only once every option (variant, then size for shirts) is chosen.
   const quantityEnabled = !!selected && available(selected) && (!preOrder || product.preOrder?.open);
-  const buttonDisabled = pending || !quantityEnabled || quantity < 1 || reserved;
+  const buttonDisabled = pending || !quantityEnabled || quantity < 1;
   const hint = preOrder && !product.preOrder?.open
     ? "Pre-orders aren't open."
     : outOfStock
