@@ -11,6 +11,10 @@
  *  callback tests of the Login sheet, the REAL server code runs here and only Supabase is faked.
  *  (Validation.backend.postman_collection.json next to this file covers what is reachable over HTTP.)
  *
+ *  WHERE TO PUT YOUR OWN VALUES: nothing to fill in. Supabase is faked, so no accounts, seed data or
+ *  .local.json are needed. The sample organization / product values are the constants near the top
+ *  (ORG_ID, PROFILE) and the shared sample values in tests/helpers/validationMocks.ts.
+ *
  *  Order of the test cases in this file (ascending, same as the sheet):
  *    VAL-INP-34, 35, 36   change-password request: strength rules, plain text never kept or echoed, script text
  *    VAL-INP-40           change-password request: confirmPassword must match
@@ -45,7 +49,7 @@
  * @jest-environment node
  */
 import { changeOrgPassword, replaceOrgMembers, updateOrgProfile } from '@/src/actions/orgSettingsActions';
-import { submitRating } from '@/src/actions/orderActions';
+import { submitRatings } from '@/src/actions/orderActions';
 import { prepareProduct, type ProductSaveDraft } from '@/src/services/createProduct';
 import { createClient as createServerSupabase } from '@/src/lib/supabase/server';
 import { createClient as createPlainClient } from '@supabase/supabase-js';
