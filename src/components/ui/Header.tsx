@@ -15,6 +15,7 @@ import { getAccountType } from '@/src/services/accountService';
 import { HOME_ROUTE } from '@/src/lib/routes';
 import { queueSuccessToast, showToast } from '@/src/lib/toast';
 import StudentSearch from './studentUi/StudentSearch';
+import NotificationMenu from './NotificationMenu';
 
 type AuthModal = 'login' | 'signup' | 'profile' | null;
 
@@ -283,7 +284,8 @@ export const Header = ({
                   />
                 </div>
                 <StudentSearch />
-                <div className="flex h-9 shrink-0 items-center justify-evenly gap-5 border-l border-[#00B775] pl-5 lg:h-[70%] lg:w-full lg:gap-0 lg:pl-0"> {/* NAV OPTIONS: divider right after the search bar, cart + account spread evenly across the rest */}
+                <div className="flex h-9 shrink-0 items-center justify-evenly gap-3 border-l border-[#00B775] pl-3 md:gap-4 md:pl-4 lg:h-[70%] lg:w-full lg:gap-0 lg:pl-0">
+                  <NotificationMenu student />
                   <div ref={cartMenuRef} className="relative">
                     <button
                       type="button"
@@ -299,7 +301,7 @@ export const Header = ({
                       </span>
                     </button>
                   </div>
-                  <div ref={userMenuRef} className="relative">
+                  <div ref={userMenuRef} className="relative ml-1 sm:ml-2">
                     <Button
                       primary
                       size="small"
@@ -359,7 +361,7 @@ export const Header = ({
                   </div>
                 </div>
 
-                <nav aria-label="Organization navigation" className="col-span-2 row-start-2 flex items-center justify-self-center gap-[clamp(0.5rem,3vw,1.5rem)] lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:gap-[60px]">
+                <nav aria-label="Organization navigation" className="col-span-2 row-start-2 flex min-w-0 items-center justify-self-center gap-[clamp(0.5rem,3vw,1.5rem)] lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:gap-[60px]">
                   <Button
                     size="small"
                     type='nav'
@@ -400,10 +402,11 @@ export const Header = ({
                     fontSize={15}
                   />
                 </nav>
-                
-                <div className="col-start-2 row-start-1 flex items-center justify-self-end gap-3 lg:col-start-3 lg:gap-[30px]">
+
+                <div className="col-start-2 row-start-1 flex items-center justify-self-end gap-2 lg:col-start-3 lg:gap-5">
                   <div className="h-9 w-px self-stretch bg-[#00B775]"></div>
-                  <div ref={userMenuRef} className="relative">
+                  <NotificationMenu student={false} />
+                  <div ref={userMenuRef} className="relative ml-1 sm:ml-2">
                     <Button
                       primary
                       size="small"

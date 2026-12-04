@@ -6,6 +6,7 @@ export const ORG_ROUTES = [
   '/sales',
   '/inventory', 
   '/orgOrders', 
+  '/orgNotifications',
   '/orgProfile', 
   '/productLine'
 ];
@@ -20,6 +21,7 @@ export const STUDENT_ROUTES = [
   '/organizations',
   '/products',
   '/studentOrders',
+  '/studentNotifications',
   '/studentPreOrders',
   '/studentProfile',
   '/success',
@@ -35,6 +37,11 @@ export const HOME_ROUTE: Record<Exclude<AccountType, 'new'>, string> = {
 /** True if `pathname` is one of `routes` or a sub-path of one (e.g. `/inventory/123`). */
 export function isInRoutes(pathname: string, routes: string[]) {
   return routes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+}
+
+export function notificationPageHref(student: boolean, page = 1) {
+  const path = student ? "/studentNotifications" : "/orgNotifications";
+  return page > 1 ? `${path}?page=${page}` : path;
 }
 
 /** Filters the org Orders page understands via `?status=` (used by dashboard redirects). */
