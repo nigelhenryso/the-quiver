@@ -7,6 +7,8 @@ import type { Order } from "@/src/types/Order";
 import type { Product as ProductRow } from "@/src/types/Product";
 import { DEFAULT_VARIANT_NAME, type ProductVariant } from "@/src/types/ProductVariant";
 import { resolveProductMedia } from "./productMedia";
+import { countsAsSale } from "@/src/lib/sales";
+import type { PaymentModeType } from "@/src/types/enums";
 
 type CatalogRow = Pick<ProductRow, "product_id" | "name" | "price"> & ListingSchedule & {
   Category: { name: string } | null;
@@ -17,7 +19,11 @@ type VariantRow = Pick<ProductVariant, "variant_id" | "product_id" | "name" | "s
   Inventory: { inventory_id: string; stock_quantity: number | null; sku: string | null } | null;
 };
 
-type SalesRow = { inventory_id: string; quantity: number; Order: Pick<Order, "placed_at"> };
+type SalesRow = {
+  inventory_id: string;
+  quantity: number;
+  Order: Pick<Order, "placed_at" | "status"> & { Payment: { PaymentMode: { type: PaymentModeType } | null }[] };
+};
 
 const QUERY_PAGE_SIZE = 500;
 const ID_BATCH_SIZE = 100;
@@ -149,15 +155,17 @@ export async function getOrgInventory(
     const sales = await readAll<SalesRow>("sales", (from, to) =>
       supabase
         .from(ORDER_INVENTORY_TABLE)
-        .select("inventory_id, quantity, Order!inner (placed_at)")
+        .select("inventory_id, quantity, Order!inner (placed_at, status, Payment (PaymentMode (type)))")
         .in("inventory_id", inventoryIds.slice(start, start + ID_BATCH_SIZE))
-        .eq("Order.status", "Claimed")
         .lte("Order.placed_at", asOf)
         .order("order_inventory_id")
         .range(from, to)
         .overrideTypes<SalesRow[], { merge: false }>(),
     );
     for (const line of sales) {
+      // same rule as the Sales page: digital payment (any status), or physical once Claimed
+      const paidDigitally = line.Order.Payment.some((p) => p.PaymentMode?.type === "DIGITAL");
+      if (!countsAsSale(line.Order.status, paidDigitally)) continue;
       const { product, variant } = inventoryById.get(line.inventory_id)!;
       product.sales += line.quantity;
       if (variant) variant.sales += line.quantity;

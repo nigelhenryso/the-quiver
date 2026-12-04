@@ -7,16 +7,18 @@ export default function StarRating({
   size = 14,
   showLabel = true,
   labelClassName = "ml-2 text-xs text-[#2F4531]",
+  emptyLabel = "No reviews yet",
 }: {
   rating: number | null;
   reviewCount?: number;
   size?: number;
   showLabel?: boolean;
   labelClassName?: string;
+  emptyLabel?: string;
 }) {
   const value = Math.min(5, Math.max(0, rating ?? 0));
   const label = rating === null
-    ? "No reviews yet"
+    ? emptyLabel
     : `${rating.toFixed(1)} out of 5${reviewCount === undefined ? "" : `, ${reviewCount} review${reviewCount === 1 ? "" : "s"}`}`;
 
   return (
@@ -35,7 +37,7 @@ export default function StarRating({
       {showLabel && (
         <span aria-hidden="true" className={labelClassName}>
           {rating === null
-            ? "No reviews yet"
+            ? emptyLabel
             : <>({rating.toFixed(1)}){reviewCount !== undefined && <> · {reviewCount} review{reviewCount === 1 ? "" : "s"}</>}</>}
         </span>
       )}

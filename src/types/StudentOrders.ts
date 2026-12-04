@@ -41,7 +41,7 @@ export type CheckoutData = {
   /** The whole org cart; `selectedIds` are the lines chosen in the cart. */
   lines: CartLine[];
   selectedIds: string[];
-  student: { name: string; contactNo: string | null };
+  student: { name: string; dlsuEmail: string | null; personalEmail: string | null; contactNo: string | null };
   /** The organization's point person for pickups (null if the org hasn't set one). */
   pickupContact: PickupContact | null;
 };
@@ -49,6 +49,8 @@ export type CheckoutData = {
 export type PaymentChoice = "ftf" | "online";
 
 export type StudentOrderLine = {
+  /** null when the product was deleted. */
+  productId: string | null;
   productName: string;
   variant: string;
   imageUrl: string | null;
@@ -80,8 +82,10 @@ export type StudentOrder = {
   totalItems: number;
   totalCost: number;
   paid: boolean;
+  /** The student's stars per product in this order (productId → 1–5). */
+  ratings: Record<string, number>;
+  /** Average of `ratings` once every product in the order is rated; null until then. */
   rating: number | null;
-  discount: number;
   /** How the student chose to pay at checkout. */
   paymentChoice: "online" | "ftf";
   payment: StudentOrderPayment | null;

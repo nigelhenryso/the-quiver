@@ -1,4 +1,13 @@
 import type { SalesOrder, SalesRange } from "@/src/types/Sales";
+import type { OrderStatus } from "@/src/types/enums";
+
+/**
+ * An order counts toward sales when it was paid digitally (any status),
+ * or when it was paid physically and has been Claimed.
+ */
+export function countsAsSale(status: OrderStatus | null, paidDigitally: boolean) {
+  return paidDigitally || status === "Claimed";
+}
 
 const TIME_ZONE = "Asia/Manila";
 
