@@ -1,0 +1,280 @@
+{
+  "info": {
+    "name": "The Quiver - Dashboards & Content Curation (BACKEND, Postman / Newman)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "BACKEND row of sheet 'Dashboards & Content Curation' that needs real HTTP: DASH-13.\nDASH-08 to 12 and 14 are in tests/unit/Dashboards.backend.test.ts (Jest runs the real getOrgDashboard with a fake database); DASH-21 to 24 are in tests/integration/Dashboards.backend.integration.test.ts (real service, real test project).\nNOTE: the sheet's 'Automation Test Plan' for DASH-13 says 'assert 401 and 403', but its Expected Results (and the app) are a REDIRECT: 307 to '/' for a visitor and 307 to '/landing' for a student. The requests follow the Expected Results.\n>>> NEEDS the SAME environment file as the Login collection: SUPABASE_URL, SUPABASE_KEY, APP_URL, STUDENT_EMAIL / STUDENT_PASSWORD (yuan_panlilio@dlsu.edu.ph / Spongebob07*), ORG_EMAIL / ORG_PASSWORD (dss@dlsu.edu.ph / organization = \"org1\" of the sheets; the data plan replaced org1 by DSS). No seed data is needed.\nRun:  pnpm test:backend"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// The name of the Supabase session cookie, e.g. sb-abcd1234-auth-token (derived from the project URL).",
+          "const m = (pm.environment.get('SUPABASE_URL') || '').match(/^https?:\\/\\/([^.\\/:]+)/);",
+          "pm.collectionVariables.set('COOKIE_NAME', 'sb-' + (m ? m[1] : 'unknown') + '-auth-token');"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "DASH-13 | /dashboard redirects logged-out users to \"/\" and students to \"/landing\"",
+      "item": [
+        {
+          "name": "DASH-13 - GET /dashboard with no session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{APP_URL}}/dashboard"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "pm.test('DASH-13 a logged-out visitor is redirected (HTTP 307) to the home page \"/\"', () => {",
+                  "  pm.response.to.have.status(307);",
+                  "  pm.expect(pm.response.headers.get('Location') || '').to.match(/^(https?:\\/\\/[^\\/]+\\/?|\\/)$/);",
+                  "});",
+                  "pm.test('DASH-13 the redirect response shows no counts, sales or orders', () => {",
+                  "  pm.expect(pm.response.text() || '').to.not.match(/Orders for Processing|Pending Claim|Total Monthly Sales|Recent Orders/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "DASH-13 - Sign in as the student account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{SUPABASE_KEY}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{SUPABASE_URL}}/auth/v1/token?grant_type=password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{STUDENT_EMAIL}}\", \"password\": \"{{STUDENT_PASSWORD}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) {}",
+                  "pm.test('DASH-13 (setup) the student account signs in', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.access_token, 'access_token').to.be.a('string').and.have.length.above(10);",
+                  "});",
+                  "pm.collectionVariables.set('STUDENT_TOKEN', body.access_token);",
+                  "pm.collectionVariables.set('STUDENT_ID', body.user && body.user.id);",
+                  "",
+                  "// The app keeps the login in the cookie sb-<project>-auth-token: 'base64-' + base64url(session JSON), split in",
+                  "// pieces of 3180 characters (name.0, name.1, ...) when it is longer. 'quiver-remember-until' keeps the login alive",
+                  "// (without it the app signs a cookie-only visitor out as idle).",
+                  "const encoded = 'base64-' + CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(body))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+                  "const name = pm.collectionVariables.get('COOKIE_NAME');",
+                  "const pieces = [];",
+                  "if (encoded.length <= 3180) { pieces.push(name + '=' + encoded); }",
+                  "else { for (let i = 0; i * 3180 < encoded.length; i++) pieces.push(name + '.' + i + '=' + encoded.slice(i * 3180, (i + 1) * 3180)); }",
+                  "pieces.push('quiver-remember-until=' + (Date.now() + 24 * 60 * 60 * 1000));",
+                  "pm.collectionVariables.set('STUDENT_COOKIE', pieces.join('; '));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "DASH-13 - GET /dashboard as the student",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{STUDENT_COOKIE}}"
+              }
+            ],
+            "url": "{{APP_URL}}/dashboard"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "pm.test('DASH-13 a logged-in student is redirected (HTTP 307) to \"/landing\"', () => {",
+                  "  pm.response.to.have.status(307);",
+                  "  pm.expect(pm.response.headers.get('Location') || '').to.match(/\\/landing$/);",
+                  "});",
+                  "pm.test('DASH-13 the redirect response shows no counts, sales or orders', () => {",
+                  "  pm.expect(pm.response.text() || '').to.not.match(/Orders for Processing|Pending Claim|Total Monthly Sales|Recent Orders/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "DASH-13 - Sign in as the org account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{SUPABASE_KEY}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{SUPABASE_URL}}/auth/v1/token?grant_type=password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{ORG_EMAIL}}\", \"password\": \"{{ORG_PASSWORD}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) {}",
+                  "pm.test('DASH-13 (setup) the org account signs in', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.access_token, 'access_token').to.be.a('string').and.have.length.above(10);",
+                  "});",
+                  "pm.collectionVariables.set('ORG_TOKEN', body.access_token);",
+                  "pm.collectionVariables.set('ORG_ID', body.user && body.user.id);",
+                  "",
+                  "// The app keeps the login in the cookie sb-<project>-auth-token: 'base64-' + base64url(session JSON), split in",
+                  "// pieces of 3180 characters (name.0, name.1, ...) when it is longer. 'quiver-remember-until' keeps the login alive",
+                  "// (without it the app signs a cookie-only visitor out as idle).",
+                  "const encoded = 'base64-' + CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(body))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+                  "const name = pm.collectionVariables.get('COOKIE_NAME');",
+                  "const pieces = [];",
+                  "if (encoded.length <= 3180) { pieces.push(name + '=' + encoded); }",
+                  "else { for (let i = 0; i * 3180 < encoded.length; i++) pieces.push(name + '.' + i + '=' + encoded.slice(i * 3180, (i + 1) * 3180)); }",
+                  "pieces.push('quiver-remember-until=' + (Date.now() + 24 * 60 * 60 * 1000));",
+                  "pm.collectionVariables.set('ORG_COOKIE', pieces.join('; '));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "DASH-13 - CONTROL: GET /dashboard as the organization",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{ORG_COOKIE}}"
+              }
+            ],
+            "url": "{{APP_URL}}/dashboard"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If the request itself failed (wrong SUPABASE_URL / APP_URL, app not running, no internet), say so",
+                  "// clearly instead of showing confusing assertion errors.",
+                  "if (pm.response.code === undefined) {",
+                  "  pm.test('REQUEST FAILED - no response. Check SUPABASE_URL / APP_URL in your .local.json file and that the app is running', () => {",
+                  "    pm.expect.fail('no response received');",
+                  "  });",
+                  "  return;",
+                  "}",
+                  "",
+                  "// Control: the same request with an organization login is NOT redirected, so the two redirects above are caused by the account type.",
+                  "pm.test('DASH-13 (control) the organization gets the dashboard page (HTTP 200), not a redirect', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Location')).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    }
+  ]
+}
