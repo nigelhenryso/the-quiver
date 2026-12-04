@@ -141,7 +141,7 @@ export default function PreOrdersClient({ orders, initialOrg }: { orders: Studen
         ))}
       </section>
       {changes.length > 0 && (
-        <div aria-label="Pending pre-order changes" role="region" className="fixed bottom-8 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-[14px] bg-[#034529] px-4 py-3 text-[13px] text-white shadow-md sm:gap-x-6 sm:px-5 sm:py-4">
+        <div aria-label="Pending pre-order changes" role="region" className="fixed bottom-above-footer left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-[14px] bg-[#034529] px-4 py-3 text-[13px] text-white shadow-md [--bottom-gap:2rem] sm:gap-x-6 sm:px-5 sm:py-4">
           <span aria-live="polite">{changes.length} {changes.length === 1 ? "Pre-order" : "Pre-orders"} changed</span>
           <button type="button" onClick={() => { setDrafts({}); setErrors({}); }} disabled={saving} className="rounded-sm underline underline-offset-4 hover:text-[#D2F0DE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">
             Discard Changes

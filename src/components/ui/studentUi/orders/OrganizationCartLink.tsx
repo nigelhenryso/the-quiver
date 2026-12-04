@@ -5,7 +5,7 @@ export default function OrganizationCartLink({ orgId, orgLabel, cartCount }: { o
   return (
     <Link
       href={`/cart?org=${orgId}`}
-      className="group fixed bottom-6 left-4 z-40 flex items-center font-body transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] motion-reduce:hover:scale-100 lg:left-[51.5px]"
+      className="group fixed bottom-above-footer left-4 z-40 flex items-center font-body transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432] motion-reduce:hover:scale-100 lg:left-[51.5px]"
     >
       <span className="relative z-10 grid size-[57.5px] place-items-center rounded-full bg-[#2F4531] text-white shadow-[0px_4px_8px_rgba(0,0,0,0.3)] lg:h-[87px] lg:w-[90px]">
         <MdShoppingCart aria-hidden="true" className="size-[35px] lg:size-[54px]" />
