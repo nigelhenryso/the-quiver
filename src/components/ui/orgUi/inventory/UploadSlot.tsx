@@ -41,7 +41,7 @@ export default function UploadSlot({ kind, caption, required, inlineCaption, com
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          aria-label={`Upload ${caption}${required && inlineCaption ? " (required)" : ""}`}
+          aria-label={`Upload ${caption}${required ? " (required)" : ""}`}
           className={`flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-[6px] border-2 border-dotted transition-colors hover:bg-[#F3FFF6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008A58] ${
             compact ? "border-[#25C494] bg-[#F3FBF6] text-[#008A58]" : inlineCaption ? (required ? "border-[#25C494] bg-[#F3FBF6]" : "border-[#CFDDEA] bg-[#F5F8FA]") : "border-[#2F8F6B] bg-white"
           }`}

@@ -7,13 +7,18 @@ import { X } from "lucide-react";
 import { supabase } from "@/src/lib/supabase/client";
 import { PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import ConfirmModal, { type ModalMode } from "./ConfirmModal";
-import FilterBar, { defaultFilters, type Filters } from "./FilterBar";
+import FilterBar, { defaultFilters, type Filters, type PerformanceSort } from "./FilterBar";
 import PageNav from "./PageNav";
 import ProductTable, { type StockSort } from "./ProductTable";
-import { getProductCategories, getStockStatus, INVENTORY_PAGE_SIZE } from "@/src/lib/inventory";
-import type { InventoryProduct, StockStatus } from "@/src/types/Inventory";
+import StockDialog from "./StockDialog";
+import {
+  getListingStatus, getProductCategories, getStockStatus, INVENTORY_PAGE_SIZE,
+  listingStatusLabels, type ListingSchedule,
+} from "@/src/lib/inventory";
+import type { InventoryProduct, InventoryStockMode, ListingStatus, StockStatus } from "@/src/types/Inventory";
 
-type Tab = "all" | "live" | "unpublished";
+type Tab = "all" | ListingStatus;
+const tabs: Tab[] = ["all", "preorder", "unstocked", "live", "unpublished"];
 
 // this holds all the interactive state of the page
 export default function InventoryClient({ initialProducts }: { initialProducts: InventoryProduct[] }) {
@@ -33,10 +38,13 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
   const initialFilters = { ...defaultFilters, categories: [...categoryCounts.keys()] };
   const [draft, setDraft] = useState<Filters>(initialFilters);
   const [applied, setApplied] = useState<Filters>(initialFilters);
+  const [performance, setPerformance] = useState<PerformanceSort>("default");
   const [stockSort, setStockSort] = useState<StockSort>(null);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [modal, setModal] = useState<{ mode: ModalMode; ids: string[] } | null>(null);
+  const [stockDialog, setStockDialog] = useState<{ mode: InventoryStockMode; products: InventoryProduct[] } | null>(null);
+  const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const savingRef = useRef(false);
@@ -55,23 +63,26 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
   }
 
   // ---------- counts (always based on all products, like the design) ----------
-  const liveCount = products.filter((p) => p.isActive).length;
   const tabCounts: Record<Tab, number> = {
     all: products.length,
-    live: liveCount,
-    unpublished: products.length - liveCount,
+    preorder: 0,
+    unstocked: 0,
+    live: 0,
+    unpublished: 0,
   };
-  const stockCounts: Record<StockStatus, number> = { in: 0, out: 0 };
-  products.forEach((p) => stockCounts[getStockStatus(p.stock)]++);
+  const stockCounts: Record<StockStatus, number> = { in: 0, out: 0, preorder: 0 };
+  for (const product of products) {
+    tabCounts[product.status]++;
+    stockCounts[getStockStatus(product.stock, product.status)]++;
+  }
 
   // ---------- filter + sort + paginate ----------
   const filtered = useMemo(() => {
     const q = applied.search.trim().toLowerCase();
     const rows = products.filter((p) => {
-      if (tab === "live" && !p.isActive) return false;
-      if (tab === "unpublished" && p.isActive) return false;
+      if (tab !== "all" && p.status !== tab) return false;
       if (!getProductCategories(p).some((category) => applied.categories.includes(category))) return false;
-      if (!applied.stock.includes(getStockStatus(p.stock))) return false;
+      if (!applied.stock.includes(getStockStatus(p.stock, p.status))) return false;
       if (q) {
         const haystack = [p.name, p.productId, ...p.variants.flatMap((v) => v.options.map(({ label }) => label))]
           .join(" ")
@@ -81,14 +92,13 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
       return true;
     });
 
-    // clicking the Stock header wins over the Sales Performance dropdown
     if (stockSort) {
       rows.sort((a, b) => (stockSort === "asc" ? a.stock - b.stock : b.stock - a.stock));
-    } else if (applied.performance !== "default") {
-      rows.sort((a, b) => (applied.performance === "sales-asc" ? a.sales - b.sales : b.sales - a.sales));
+    } else if (performance !== "default") {
+      rows.sort((a, b) => (performance === "sales-asc" ? a.sales - b.sales : b.sales - a.sales));
     }
     return rows;
-  }, [products, tab, applied, stockSort]);
+  }, [products, tab, applied, performance, stockSort]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / INVENTORY_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -111,8 +121,9 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
     });
 
   const selectedProducts = products.filter((p) => selected.has(p.id));
-  const selectedLive = selectedProducts.filter((p) => p.isActive);
-  const selectedUnpublished = selectedProducts.filter((p) => !p.isActive);
+  const selectedPublished = selectedProducts.filter((p) => p.status !== "unpublished");
+  const selectedUnpublished = selectedProducts.filter((p) => p.status === "unpublished");
+  const selectedLive = selectedProducts.filter((p) => p.status === "live");
 
   // ---------- actions ----------
   const openModal = (mode: ModalMode, items: InventoryProduct[]) => {
@@ -166,15 +177,15 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
         .from(PRODUCT_TABLE)
         .update({ is_active: publish })
         .in("product_id", modal.ids)
-        .select("product_id, is_active")
-        .overrideTypes<{ product_id: string; is_active: boolean }[], { merge: false }>();
+        .select("product_id, is_active, preorder_start_date, preorder_end_date, has_catalog_preorder")
+        .overrideTypes<({ product_id: string } & ListingSchedule)[], { merge: false }>();
       if (error) throw error;
 
-      const updated = new Map(data.map((row) => [row.product_id, row.is_active]));
+      const updated = new Map(data.map((row) => [row.product_id, row]));
       if (updated.size > 0) {
         setProducts((previous) => previous.map((product) => {
-          const isActive = updated.get(product.productId);
-          return isActive === undefined ? product : { ...product, isActive };
+          const listing = updated.get(product.productId);
+          return listing ? { ...product, status: getListingStatus(listing, product.stock) } : product;
         }));
         router.refresh();
       }
@@ -207,11 +218,18 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
   const resetFilters = () => {
     setDraft(initialFilters);
     setApplied(initialFilters);
+    setPerformance("default");
     setStockSort(null);
     setPage(1);
   };
   const cycleStockSort = () => {
+    setPerformance("default");
     setStockSort((s) => (s === null ? "asc" : s === "asc" ? "desc" : null));
+    setPage(1);
+  };
+  const changePerformance = (value: PerformanceSort) => {
+    setPerformance(value);
+    setStockSort(null);
     setPage(1);
   };
   const changeTab = (t: Tab) => {
@@ -221,18 +239,12 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
 
   const modalItems = modal ? products.filter((p) => modal.ids.includes(p.productId)) : [];
 
-  const tabs: { key: Tab; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "live", label: "Live" },
-    { key: "unpublished", label: "Unpublished" },
-  ];
-
   return (
     <>
       {/* tabs */}
       <div className="mt-6 border-t border-[#DDE5E0] pt-5">
         <div role="tablist" aria-label="Listing status" className="flex flex-wrap gap-3">
-          {tabs.map(({ key, label }) => (
+          {tabs.map((key) => (
             <button
               key={key}
               type="button"
@@ -245,7 +257,7 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
                   : "text-[#1E3A2C] hover:bg-[#E3F5EA] hover:shadow-[0_2px_4px_rgba(0,0,0,0.15)]"
               }`}
             >
-              {label} ({tabCounts[key]})
+              {key === "all" ? "All" : listingStatusLabels[key]} ({tabCounts[key]})
             </button>
           ))}
         </div>
@@ -257,6 +269,8 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
           onChange={setDraft}
           onApply={applyFilters}
           onReset={resetFilters}
+          performance={performance}
+          onPerformanceChange={changePerformance}
           categoryCounts={categoryCounts}
           stockCounts={stockCounts}
           total={products.length}
@@ -282,16 +296,34 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
               onClick={() => openModal("publish", selectedUnpublished)}
               className="rounded-full border border-white/30 bg-white/15 px-4 py-1 text-[12px] font-bold transition-all duration-200 hover:scale-105 hover:bg-white/25"
             >
-              Publish{selectedLive.length > 0 ? ` (${selectedUnpublished.length})` : ""}
+              Publish{selectedPublished.length > 0 ? ` (${selectedUnpublished.length})` : ""}
+            </button>
+          )}
+          {selectedPublished.length > 0 && (
+            <button
+              type="button"
+              onClick={() => openModal("unpublish", selectedPublished)}
+              className="rounded-full border border-white/30 bg-white/15 px-4 py-1 text-[12px] font-bold transition-all duration-200 hover:scale-105 hover:bg-white/25"
+            >
+              Unpublish{selectedUnpublished.length > 0 ? ` (${selectedPublished.length})` : ""}
             </button>
           )}
           {selectedLive.length > 0 && (
             <button
               type="button"
-              onClick={() => openModal("unpublish", selectedLive)}
+              onClick={() => setStockDialog({ mode: "update", products: selectedLive })}
               className="rounded-full border border-white/30 bg-white/15 px-4 py-1 text-[12px] font-bold transition-all duration-200 hover:scale-105 hover:bg-white/25"
             >
-              Unpublish{selectedUnpublished.length > 0 ? ` (${selectedLive.length})` : ""}
+              Update Stock{selectedLive.length !== selectedProducts.length ? ` (${selectedLive.length})` : ""}
+            </button>
+          )}
+          {selectedProducts.length === 1 && (
+            <button
+              type="button"
+              onClick={() => openModal("delete", selectedProducts)}
+              className="rounded-full border border-white/30 bg-white/15 px-4 py-1 text-[12px] font-bold transition-all duration-200 hover:scale-105 hover:bg-white/25"
+            >
+              Delete
             </button>
           )}
           <button
@@ -319,8 +351,8 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
             onToggleAll={toggleAllOnPage}
             stockSort={stockSort}
             onSortStock={cycleStockSort}
-            onTogglePublish={(p) => openModal(p.isActive ? "unpublish" : "publish", [p])}
-            onDelete={(p) => openModal("delete", [p])}
+            onTogglePublish={(p) => openModal(p.status === "unpublished" ? "publish" : "unpublish", [p])}
+            onChangeStock={(p) => setStockDialog({ mode: p.status === "unstocked" ? "set" : "update", products: [p] })}
           />
         )}
 
@@ -350,6 +382,28 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
         />
       )}
 
+      {stockDialog && (
+        <StockDialog
+          {...stockDialog}
+          onClose={() => setStockDialog(null)}
+          onSaved={() => {
+            setToast(stockDialog.mode === "set" ? "Stock set and listing published." : "Inventory updated.");
+            setStockDialog(null);
+            setSelected(new Set());
+          }}
+        />
+      )}
+
+      {/* small message after publish / unpublish */}
+      <div aria-live="polite" className="pointer-events-none fixed bottom-6 right-6 z-50">
+        {toast && (
+          <p
+            className={`font-body rounded-[8px] bg-[#004D31] px-4 py-2.5 text-[13px] font-bold text-white shadow-lg`}
+          >
+            {toast}
+          </p>
+        )}
+      </div>
     </>
   );
 }

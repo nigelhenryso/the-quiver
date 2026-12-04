@@ -1,3 +1,4 @@
+export const productFormPageWidthClass = "mx-auto w-full max-w-[1440px] px-6 lg:px-10";
 export const productFormGridClass = "mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(210px,20%)] lg:gap-x-9";
 export const productFormSectionsClass = "min-w-0 space-y-5 lg:col-start-1 lg:row-start-1 lg:w-[96%] lg:max-w-[1020px] lg:justify-self-start lg:space-y-6";
 export const productFormProgressClass = "lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1";

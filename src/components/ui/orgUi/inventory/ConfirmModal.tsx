@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef } from "react";
 import { AlertTriangle, Info, Trash2, Upload, X } from "lucide-react";
 import { calSans, lato } from "@/src/styles/fonts";
-import { getStockStatus } from "@/src/lib/inventory";
 import type { InventoryProduct } from "@/src/types/Inventory";
 
 export type ModalMode = "publish" | "unpublish" | "delete";
@@ -141,7 +140,7 @@ export default function ConfirmModal(props: ConfirmModalProps) {
                   </p>
                 </div>
                 <span
-                  className={`${lato.className} min-w-[74px] shrink-0 rounded-[8px] border px-3 py-1 text-center text-[13px] font-bold sm:min-w-[78px] ${chipColors[getStockStatus(p.stock)]}`}
+                  className={`${lato.className} min-w-[74px] shrink-0 rounded-[8px] border px-3 py-1 text-center text-[13px] font-bold sm:min-w-[78px] ${p.stock > 0 ? chipColors.in : chipColors.out}`}
                 >
                   Stock: {p.stock}
                 </span>
