@@ -5,8 +5,13 @@ import { productCardClass, productImageClass } from "./carouselStyles";
 
 const cardClass = `${productCardClass} relative font-body transition-all duration-200 ease-in-out hover:border-[#004D31] hover:shadow-lg motion-safe:hover:scale-105 text-[#506552] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244432]`;
 
-export default function HomeProductCard({ product, preOrderBadge = false }: { product: HomeProduct; preOrderBadge?: boolean }) {
-  if (product.isPreOrder && !product.isPreOrderOpen && !product.isPreOrderClosed) {
+export default function HomeProductCard({ product, preOrderBadge = false, linked = true }: {
+  product: HomeProduct;
+  preOrderBadge?: boolean;
+  /** false = display only (no link), e.g. on the logged-out landing page. */
+  linked?: boolean;
+}) {
+  if (!linked || (product.isPreOrder && !product.isPreOrderOpen && !product.isPreOrderClosed)) {
     return <div className={cardClass}><CardContent product={product} preOrderBadge={preOrderBadge} /></div>;
   }
 
