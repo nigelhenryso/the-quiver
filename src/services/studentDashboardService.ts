@@ -6,7 +6,7 @@ import type { Product } from "@/src/types/Product";
 import type { ProductImage } from "@/src/types/ProductImage";
 import type { ProductVariant } from "@/src/types/ProductVariant";
 import type { HomeOrgProducts } from "@/src/types/StudentDashboard";
-import { hasPreOrderEnded, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
+import { hasPreOrderEnded, isCatalogPreOrder, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { resolveProductMedia } from "./productMedia";
 import { getProductRatingSummaries } from "./productRatingService";
 

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { hasPreOrderEnded, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
+import { hasPreOrderEnded, isCatalogPreOrder, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { ORGANIZATION_TABLE, PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import type { HomeProduct } from "@/src/types/StudentDashboard";
 import { resolveProductMedia } from "./productMedia";
