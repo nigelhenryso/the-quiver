@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isPreOrderOpen } from "@/src/lib/preOrders";
+import { isCatalogPreOrder, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { ORDER_CART_ITEM_TABLE, ORDER_CART_TABLE, PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import type { ProductSize } from "@/src/types/enums";
 import type { ProductDetails, ProductMedia, ProductOptionGroup } from "@/src/types/ProductDetails";
@@ -15,7 +15,6 @@ type ProductDetailsRow = {
   description: string | null;
   category: string | null;
   cover_video_path: string | null;
-  is_preorder: boolean;
   organization: { organization_id: string; name: string; acronym: string | null };
   images: string[];
   variants: {
@@ -97,22 +96,27 @@ export async function getProductDetails(supabase: SupabaseClient, productId: str
   const row = data as ProductDetailsRow | null;
   if (!row) return null;
 
-  // A product is a pre-order once it has pre-order dates (or already has reservations).
-  const { data: dates } = await supabase.from(PRODUCT_TABLE)
-    .select("preorder_start_date, preorder_end_date, product_line, size_chart_url")
+  const today = manilaToday();
+  const { data: catalog, error: catalogError } = await supabase.from(PRODUCT_TABLE)
+    .select("preorder_start_date, preorder_end_date, has_catalog_preorder, product_line, size_chart_url")
     .eq("product_id", row.product_id)
+    .eq("is_active", true)
+    .or(`preorder_start_date.is.null,preorder_start_date.lte.${today}`)
     .maybeSingle<{
       preorder_start_date: string | null;
       preorder_end_date: string | null;
+      has_catalog_preorder: boolean;
       product_line: string | null;
       size_chart_url: string | null;
     }>();
-  const isPreOrder = row.is_preorder || Boolean(dates?.preorder_start_date);
+  if (catalogError) throw new Error(`Failed to load product availability: ${catalogError.message}`, { cause: catalogError });
+  if (!catalog) return null;
+  const isPreOrder = isCatalogPreOrder(catalog, today);
 
   const resolve = await resolveProductMedia(supabase, [
     ...row.images,
     row.cover_video_path,
-    dates?.size_chart_url ?? null,
+    catalog.size_chart_url,
     ...row.variants.map((variant) => variant.image_url),
     ...row.reviews.flatMap((review) => [review.avatar_url, ...review.images]),
   ]);
@@ -143,15 +147,15 @@ export async function getProductDetails(supabase: SupabaseClient, productId: str
     price: Number(row.price),
     description: row.description,
     isPreOrder,
-    productLine: dates?.product_line?.trim() || null,
-    sizeChartUrl: resolve(dates?.size_chart_url ?? null),
+    productLine: catalog.product_line?.trim() || null,
+    sizeChartUrl: resolve(catalog.size_chart_url),
     category: row.category,
     isShirt: /shirt/i.test(row.category ?? ""),
     preOrder: isPreOrder
       ? {
-        startDate: dates?.preorder_start_date ?? null,
-        endDate: dates?.preorder_end_date ?? null,
-        open: dates ? isPreOrderOpen(dates) : false,
+        startDate: catalog.preorder_start_date,
+        endDate: catalog.preorder_end_date,
+        open: isPreOrderOpen(catalog, today),
       }
       : null,
     organization: {

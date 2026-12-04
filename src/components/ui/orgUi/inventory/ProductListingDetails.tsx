@@ -22,6 +22,7 @@ const variantInputClass = `${productInputStyle} w-full min-w-0`;
 
 const fieldLabelClass = "font-body text-[14px] text-[#626963] sm:text-right";
 const salesRowClass = "grid items-center gap-2 sm:grid-cols-[5rem_minmax(0,1fr)] sm:gap-x-4";
+const requiredMark = <span aria-hidden="true" className="text-[#C52A35]">*</span>;
 
 function stockSizes(variant: VariantFields): (ProductSize | "")[] {
   return variant.sizes.length ? variant.sizes : [""];
@@ -56,10 +57,10 @@ export default function ProductListingDetails({ variants, setVariants, existing 
                   <table className="w-full min-w-[745px] table-fixed font-body text-[13px]">
                     <thead className="border-b border-[#B7DDD0] bg-[#F7FCFA] text-left text-[#005B46]">
                       <tr>
-                        <th scope="col" className="w-16 px-3 py-2 font-normal">Image</th>
-                        <th scope="col" className="w-[24%] px-3 py-2 font-normal">Variant Name</th>
-                        <th scope="col" className="w-[15%] px-3 py-2 font-normal">Variant Price</th>
-                        <th scope="col" className="px-2 py-2 font-normal">Sizes &amp; Stock Allotment</th>
+                        <th scope="col" className="w-16 px-3 py-2 font-normal">Image{requiredMark}</th>
+                        <th scope="col" className="w-[24%] px-3 py-2 font-normal">Variant Name{requiredMark}</th>
+                        <th scope="col" className="w-[15%] px-3 py-2 font-normal">Variant Price{requiredMark}</th>
+                        <th scope="col" className="px-2 py-2 font-normal">Sizes &amp; Stock Allotment{requiredMark}</th>
                         <th scope="col" className="w-[5.75rem] px-3 py-2 text-center font-normal">Total Stock</th>
                         <th scope="col" className="w-[4.75rem] px-3 py-2 text-center font-normal">Actions</th>
                       </tr>
@@ -133,7 +134,6 @@ function PreOrderSwitch({ existing }: { existing?: EditableProduct }) {
   const [endDate, setEndDate] = useState(initialEnd ?? "");
   const today = manilaToday();
   const live = Boolean(existing?.is_active);
-  const savedPreOrder = Boolean(initialStart && initialEnd);
   const startLocked = live || Boolean(initialStart && initialStart <= today);
   const endLocked = live || Boolean(initialEnd && initialEnd < today);
   const minEndDate = startDate > today ? startDate : today;
@@ -142,7 +142,7 @@ function PreOrderSwitch({ existing }: { existing?: EditableProduct }) {
     <ListingSwitch
       id="pre-order"
       label="Pre-Order"
-      defaultChecked={savedPreOrder}
+      defaultChecked={Boolean(initialStart && initialEnd)}
       disabled={live}
       showDisabledDetails={live}
       details={
@@ -239,6 +239,7 @@ function VariantRow({ variant, onChange, onRemove }: {
           kind="image"
           caption={`${variantLabel} image`}
           compact
+          required
           file={image}
           savedUrl={variant.savedImage?.url}
           hasSavedFile={Boolean(variant.savedImage)}
@@ -249,7 +250,7 @@ function VariantRow({ variant, onChange, onRemove }: {
         />
       </td>
       <td className="px-3 py-3">
-        <input aria-label="Variant name" type="text" value={name} placeholder="Variant name" onChange={(event) => onChange({ name: event.target.value })} className={variantInputClass} />
+        <input aria-label="Variant name" type="text" required value={name} placeholder="Variant name" onChange={(event) => onChange({ name: event.target.value })} className={variantInputClass} />
       </td>
       <td className="px-3 py-3">
         <div className="relative max-w-[144px]">
