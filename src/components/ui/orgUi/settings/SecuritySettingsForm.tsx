@@ -3,10 +3,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Circle, Clock, Eye, EyeOff, LockKeyhole } from "lucide-react";
-import { changeOrgPassword, type SettingsResult } from "@/src/actions/orgSettingsActions";
+import { changeOrgPassword } from "@/src/actions/orgSettingsActions";
+import { showToast } from "@/src/lib/toast";
 import { toFieldErrors } from "@/src/lib/zodSchemas/authSchema";
 import { PASSWORD_RULES, changePasswordSchema, type ChangePasswordInput } from "@/src/lib/zodSchemas/orgSettingsSchema";
-import { FormMessage, PrimaryButton, SecondaryButton, SettingsCard, StatusPill, focusRing } from "./SettingsShell";
+import { PrimaryButton, SecondaryButton, SettingsCard, StatusPill, focusRing } from "./SettingsShell";
 
 const STRENGTH = [
   { label: "Enter a password", color: "bg-[#E5E7EB]" },
@@ -62,7 +63,6 @@ export default function SecuritySettingsForm({ passwordUpdated }: { passwordUpda
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [result, setResult] = useState<SettingsResult | null>(null);
   const [errors, setErrors] = useState<Partial<Record<PasswordField, string>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [saving, startSaving] = useTransition();
@@ -79,7 +79,6 @@ export default function SecuritySettingsForm({ passwordUpdated }: { passwordUpda
 
   /** Updates one field; re-validates live after the first submit, otherwise clears that field's error. */
   const edit = (field: PasswordField, setter: (value: string) => void) => (value: string) => {
-    setResult(null);
     setter(value);
     const input = { currentPassword: current, newPassword: next, confirmPassword: confirm, [field]: value };
     if (submitted) validate(input);
@@ -92,17 +91,16 @@ export default function SecuritySettingsForm({ passwordUpdated }: { passwordUpda
     setConfirm("");
     setErrors({});
     setSubmitted(false);
-    setResult(null);
   }
 
   function submit() {
     setSubmitted(true);
     const input = { currentPassword: current, newPassword: next, confirmPassword: confirm };
-    if (!validate(input).success) return;
+    if (!validate(input).success) return showToast("error", "Check the highlighted password fields and try again.");
     startSaving(async () => {
       // The server action re-checks the same schema before calling Supabase Auth.
-      const changed = await changeOrgPassword(input);
-      setResult(changed);
+      const changed = await changeOrgPassword(input).catch(() => ({ ok: false, message: "Couldn't confirm the password update. Try again." }));
+      showToast(changed.ok ? "success" : "error", changed.message ?? "Password updated.");
       if (changed.ok) {
         setCurrent("");
         setNext("");
@@ -120,7 +118,6 @@ export default function SecuritySettingsForm({ passwordUpdated }: { passwordUpda
         description="Manage your organization account credentials"
         footer={
           <>
-            <FormMessage result={result} />
             <SecondaryButton onClick={discard} disabled={saving}>Discard Changes</SecondaryButton>
             <PrimaryButton type="submit" disabled={saving}>
               <LockKeyhole aria-hidden="true" size={14} strokeWidth={2.5} />

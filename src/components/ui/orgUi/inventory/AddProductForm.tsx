@@ -1,17 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { showToast } from "@/src/lib/toast";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Trash2 } from "lucide-react";
 import { calSans, lato } from "@/src/styles/fonts";
-import type { Category } from "@/src/types/Category";
+import { isShirtCategory, type Category } from "@/src/types/Category";
 import { supabase } from "@/src/lib/supabase/client";
-import { saveInventoryProduct } from "@/src/actions/inventoryActions";
-import { prepareProduct, removeProductUploads, type PreparedProductSave, type SavedMedia, type VariantFields } from "@/src/services/createProduct";
+import { deleteInventoryProduct, saveInventoryProduct } from "@/src/actions/inventoryActions";
+import { prepareProduct, removeProductUploads, type PreparedProductSave, type SavedMedia, type SizeOption, type SizeStock, type VariantFields } from "@/src/services/createProduct";
 import type { EditableProduct } from "@/src/services/editProduct";
+import { PRODUCT_MEDIA_LIMIT } from "@/src/services/productMedia";
+import { PRODUCT_SIZES } from "@/src/types/enums";
 import UploadSlot from "./UploadSlot";
+import ConfirmModal from "./ConfirmModal";
 import ProductListingDetails, { productHeadingClass, productInputStyle } from "./ProductListingDetails";
 import { basicInformationFieldWidth, basicInformationRowClass, productCardClass, productFormGridClass, productFormPageWidthClass, productFormProgressClass, productFormSectionsClass } from "./productFormLayout";
 
@@ -65,6 +70,8 @@ export default function AddProductForm({ categories, showListingDetails = false,
   const router = useRouter();
   const [images, setImages] = useState<(File | SavedMedia | null)[]>(() => IMAGE_CAPTIONS.map((_, index) => existing?.images[index] ?? null));
   const [video, setVideo] = useState<File | SavedMedia | null>(existing?.video ?? null);
+  const [sizeChart, setSizeChart] = useState<File | SavedMedia | null>(existing?.sizeChart ?? null);
+  const [sizeChartError, setSizeChartError] = useState("");
   const [mediaError, setMediaError] = useState("");
   const [categoryId, setCategoryId] = useState(existing?.category_id ?? "");
   const [name, setName] = useState(existing?.name ?? "");
@@ -75,8 +82,24 @@ export default function AddProductForm({ categories, showListingDetails = false,
   const [variants, setVariants] = useState<VariantFields[]>(() => existing?.variants.map((row) => ({
     ...row, image: null, stock: new Map(Object.entries(row.stock)),
   })) ?? []);
+  const [initialProductSizes] = useState<SizeStock>(() => {
+    const identity = existing?.identity;
+    const sizes: SizeOption[] = PRODUCT_SIZES.filter((size) => identity?.sizes?.[size]);
+    if (identity?.base && (sizes.length || existing?.variants.length)) sizes.unshift("");
+    const stock = new Map<SizeOption, string>([["", existing ? String(identity?.base?.stock ?? 0) : ""]]);
+    for (const size of PRODUCT_SIZES) {
+      const option = identity?.sizes?.[size];
+      if (option) stock.set(size, String(option.stock));
+    }
+    return { sizes, stock };
+  });
+  const [productSizes, setProductSizes] = useState(initialProductSizes);
+  // Keep saved size records when editing variants. Unsaved sizes stay in the draft if the variants are removed.
+  const activeProductSizes = variants.length ? initialProductSizes : productSizes;
   const [saving, setSaving] = useState(false);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{ error?: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const savingRef = useRef(false);
   const pendingProduct = useRef<PreparedProductSave | null>(null);
   const coverGroup = useRef<HTMLDivElement>(null);
@@ -91,6 +114,7 @@ export default function AddProductForm({ categories, showListingDetails = false,
     .map((category) => ({ value: category.category_id, label: category.name }));
   if (showListingDetails) categoryOptions.push({ value: otherCategory?.category_id ?? OTHER_CATEGORY, label: "Other" });
   const selectedCategory = categoryOptions.find((option) => option.value === categoryId);
+  const showSizeChart = isShirtCategory(selectedCategory?.label);
 
   useEffect(() => {
     if (!showListingDetails) return;
@@ -144,24 +168,67 @@ export default function AddProductForm({ categories, showListingDetails = false,
     setVideo(null);
   };
 
+  function pickSizeChart(file: File) {
+    if (!file.type.startsWith("image/")) {
+      setSizeChartError("The size chart must be an image file.");
+      return;
+    }
+    if (file.size > PRODUCT_MEDIA_LIMIT) {
+      setSizeChartError("The size chart must be 30 MB or smaller.");
+      return;
+    }
+    setSizeChartError("");
+    setSizeChart(file);
+  }
+
+  const closeDeleteConfirmation = useCallback(() => {
+    if (!savingRef.current) setDeleteConfirmation(null);
+  }, []);
+
+  async function confirmDelete() {
+    if (!existing || !deleteConfirmation || savingRef.current || saveUnconfirmed) return;
+
+    savingRef.current = true;
+    setDeleting(true);
+    setDeleteConfirmation({});
+    try {
+      const error = await deleteInventoryProduct(existing.product_id);
+      if (error) {
+        setDeleteConfirmation({ error });
+        return;
+      }
+      setDeleteConfirmation(null);
+      router.replace("/inventory");
+    } catch (error) {
+      console.error("Could not delete product", error);
+      setDeleteConfirmation({ error: "Couldn’t delete the product. Please try again." });
+    } finally {
+      savingRef.current = false;
+      setDeleting(false);
+    }
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (checkingVideo || savingRef.current) return;
+    if (checkingVideo || savingRef.current || deleteConfirmation) return;
     const form = event.currentTarget;
     const formData = new FormData(form);
     const submitAction = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
     if (!images[0] && (!existing || existing.images.length > 0 || images.some(Boolean))) {
       setCoverError(true);
+      showToast("error", "Add a cover photo to continue.");
       coverGroup.current?.querySelector("button")?.focus();
       return;
     }
     if (!selectedCategory && (!existing || (existing.category_id ?? "") !== categoryId)) {
       setNotice("A product category is required before continuing.");
+      showToast("error", "A product category is required before continuing.");
       categoryTrigger.current?.focus();
       return;
     }
     if (!description.trim() && !existing) {
       setNotice("Enter a product description before continuing.");
+      showToast("error", "Enter a product description before continuing.");
       form.querySelector<HTMLTextAreaElement>("#product-description")?.focus();
       return;
     }
@@ -191,8 +258,10 @@ export default function AddProductForm({ categories, showListingDetails = false,
           categoryName: categoryId === OTHER_CATEGORY ? "Other" : null,
           images: images.filter((image): image is File | SavedMedia => image !== null),
           video,
+          sizeChart: showSizeChart ? sizeChart : undefined,
           published,
           variants,
+          productSizes: activeProductSizes,
           form: formData,
           edit: existing?.identity,
         });
@@ -215,11 +284,14 @@ export default function AddProductForm({ categories, showListingDetails = false,
       pendingProduct.current = null;
       setSaveUnconfirmed(false);
       setNotice("");
+      showToast("success", existing ? "Product changes saved." : published ? "Product published." : "Unpublished product saved.");
       router.replace("/inventory");
     } catch (error) {
       console.error("Could not save product", error);
       setSaveUnconfirmed(Boolean(pendingProduct.current));
-      setNotice(error instanceof Error ? error.message : "Couldn’t save the product. Please try again.");
+      const message = error instanceof Error ? error.message : "Couldn’t save the product. Please try again.";
+      setNotice(message);
+      showToast("error", message);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -334,6 +406,26 @@ export default function AddProductForm({ categories, showListingDetails = false,
           </div>
         </Row>
 
+        {showSizeChart && (
+          <Row label="Size Chart" required={false}>
+            <UploadSlot
+              kind="image"
+              caption="Size Chart"
+              inlineCaption={showListingDetails}
+              fitImage
+              file={sizeChart instanceof File ? sizeChart : null}
+              savedUrl={sizeChart && !(sizeChart instanceof File) ? sizeChart.url : null}
+              hasSavedFile={Boolean(sizeChart && !(sizeChart instanceof File))}
+              onPick={pickSizeChart}
+              onRemove={() => {
+                setSizeChart(null);
+                setSizeChartError("");
+              }}
+            />
+            {sizeChartError && <p role="alert" className="mt-2 font-body text-sm text-[#B42318]">{sizeChartError}</p>}
+          </Row>
+        )}
+
         <Row label={showListingDetails ? "Product Name" : "*Product Name"} htmlFor="product-name" required={showListingDetails} center>
           <div className={`flex ${fieldWidth}`}>
             <input
@@ -401,9 +493,25 @@ export default function AddProductForm({ categories, showListingDetails = false,
             </ul>
           </nav>
         </aside>
-        <fieldset disabled={saving || saveUnconfirmed} className={productFormSectionsClass}>
+        <fieldset disabled={saving || saveUnconfirmed || deleting} className={productFormSectionsClass}>
           {basicInformation}
-          <ProductListingDetails variants={variants} setVariants={setVariants} existing={existing} />
+          <ProductListingDetails
+            variants={variants}
+            setVariants={setVariants}
+            productSizes={activeProductSizes}
+            setProductSizes={setProductSizes}
+            existing={existing}
+          />
+          {existing && (
+            <button
+              type="button"
+              onClick={() => setDeleteConfirmation({})}
+              className="flex w-full items-center justify-center gap-2 rounded-[6px] border border-[#B42318] px-3 py-2 font-body text-[13px] font-bold text-[#B42318] enabled:hover:bg-[#FDECEC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60"
+            >
+              <Trash2 size={16} aria-hidden="true" />
+              Delete Product
+            </button>
+          )}
         </fieldset>
       </div>
       <div className="sticky bottom-0 z-40 border-t border-[#D9E1EB] bg-white shadow-[0_-2px_6px_rgba(0,0,0,0.08)]">
@@ -414,17 +522,28 @@ export default function AddProductForm({ categories, showListingDetails = false,
             <button
               type="submit"
               value="unpublished"
-              disabled={checkingVideo || saving}
+              disabled={checkingVideo || saving || deleteConfirmation !== null}
               className="rounded-[6px] border border-[#C9D6CE] px-3 py-2 text-[13px] font-bold text-[#1E3A2C] hover:bg-[#F4F7F8] disabled:opacity-60"
             >
               {existing ? "Save Changes" : "Save as Unpublished"}
             </button>
           )}
-          <button type="submit" value="published" disabled={checkingVideo || saving} className="rounded-[6px] bg-[#008A58] px-3 py-2 text-[13px] font-bold text-white hover:bg-[#006B44] disabled:opacity-60">
+          <button type="submit" value="published" disabled={checkingVideo || saving || deleteConfirmation !== null} className="rounded-[6px] bg-[#008A58] px-3 py-2 text-[13px] font-bold text-white hover:bg-[#006B44] disabled:opacity-60">
             {saving ? "Saving…" : saveUnconfirmed ? "Retry Save" : existing?.is_active ? "Save Changes" : "Save and Publish"}
           </button>
         </div>
       </div>
+      {existing && deleteConfirmation && createPortal(
+        <ConfirmModal
+          mode="delete"
+          items={[{ id: existing.product_id, productId: existing.product_id, name: existing.name, stock: existing.stock }]}
+          onCancel={closeDeleteConfirmation}
+          onConfirm={confirmDelete}
+          saving={deleting}
+          error={deleteConfirmation.error}
+        />,
+        document.body,
+      )}
     </form>
   );
 }

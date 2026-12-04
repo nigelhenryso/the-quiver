@@ -48,7 +48,7 @@ export default function Toast({ toast, onClose, duration = 4000 }: {
   const style = shown ? STYLES[shown.type] : null;
 
   return (
-    <div aria-live={shown?.type === "error" ? "assertive" : "polite"} className="pointer-events-none fixed bottom-6 right-6 z-[60]">
+    <div aria-live={shown?.type === "error" ? "assertive" : "polite"} className="pointer-events-none fixed bottom-above-footer right-6 z-[60]">
       {shown && style && (
         <div
           role={shown.type === "error" ? "alert" : "status"}

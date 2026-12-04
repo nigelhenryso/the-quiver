@@ -1,11 +1,12 @@
 "use client";
 
+import { showToast } from "@/src/lib/toast";
+
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import OrganizationCartLink from "../orders/OrganizationCartLink";
 import { addToOrderCart } from "@/src/actions/cartActions";
-import { reservePreOrder } from "@/src/actions/preOrderActions";
-import { PREORDER_MAX_QUANTITY } from "@/src/lib/preOrders";
+import { preOrderCheckoutHref, PREORDER_MAX_QUANTITY } from "@/src/lib/preOrders";
 import { ONE_SIZE_OPTION_ID, type ProductDetails } from "@/src/types/ProductDetails";
 import MediaCarousel from "./MediaCarousel";
 import StarRating from "./StarRating";
@@ -25,9 +26,8 @@ export default function ProductOverview({ product, initialCartCount }: { product
   );
   const [quantity, setQuantity] = useState(preOrder ? 1 : 0);
   const [cartCount, setCartCount] = useState(initialCartCount);
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
-  const reservation = useRef<{ id: string; variantId: string; quantity: number } | null>(null);
+  const preOrderRequest = useRef<{ id: string; variantId: string; quantity: number } | null>(null);
 
   /** Combinations that fit every chosen option. */
   const matching = (choice: Selection) => combinations.filter((combination) =>
@@ -67,7 +67,6 @@ export default function ProductOverview({ product, initialCartCount }: { product
   const maxPrice = prices.length ? Math.max(...prices) : product.price;
 
   function choose(groupKey: string, optionId: string) {
-    setMessage(null);
     setQuantity(minQuantity);
     setSelection((current) => {
       if (current[groupKey] === optionId) {
@@ -89,42 +88,37 @@ export default function ProductOverview({ product, initialCartCount }: { product
 
   function addToCart(thenCheckout: boolean) {
     if (!selected) return;
-    setMessage(null);
     startTransition(async () => {
-      const result = await addToOrderCart(product.id, selected.id, quantity);
+      const result = await addToOrderCart(product.id, selected.id, quantity)
+        .catch(() => ({ ok: false as const, message: "Couldn't confirm the cart update. Try again." }));
       if (!result.ok) {
-        setMessage({ tone: "error", text: result.message });
+        showToast("error", result.message);
         return;
       }
       setCartCount(result.cartCount);
+      showToast("success", `Added ${quantity} to your ${product.organization.acronym ?? product.organization.name} cart.`);
       if (thenCheckout) router.push(`/checkout?items=${result.cartItemId}`);
-      else setMessage({ tone: "ok", text: `Added ${quantity} to your ${product.organization.acronym ?? product.organization.name} cart.` });
     });
   }
 
-  function placeReservation() {
+  function openPreOrderCheckout() {
     if (!selected) return;
-    if (reservation.current?.variantId !== selected.id || reservation.current.quantity !== quantity) {
-      reservation.current = { id: crypto.randomUUID(), variantId: selected.id, quantity };
+    if (preOrderRequest.current?.variantId !== selected.id || preOrderRequest.current.quantity !== quantity) {
+      preOrderRequest.current = { id: crypto.randomUUID(), variantId: selected.id, quantity };
     }
-    const request = reservation.current;
-    setMessage(null);
-    startTransition(async () => {
-      const result = await reservePreOrder({ ...request, productId: product.id })
-        .catch(() => ({ ok: false as const, message: "Couldn't confirm your pre-order. Try again." }));
-      if (!result.ok) {
-        setMessage({ tone: "error", text: result.message });
-        return;
-      }
-      setMessage({ tone: "ok", text: "Pre-order placed." });
-      router.push(`/studentPreOrders?${new URLSearchParams({ org: result.organizationId })}`);
+    const href = preOrderCheckoutHref({
+      preorder: product.id,
+      variant: selected.id,
+      quantity,
+      request: preOrderRequest.current.id,
     });
+    startTransition(() => router.push(href));
   }
 
   const outOfStock = combinations.every((combination) => !available(combination));
   // Quantity unlocks only once every option (variant, then size for shirts) is chosen.
   const quantityEnabled = !!selected && available(selected) && (!preOrder || product.preOrder?.open);
-  const buttonDisabled = pending || !quantityEnabled || quantity < 1 || (preOrder && message?.tone === "ok");
+  const buttonDisabled = pending || !quantityEnabled || quantity < 1;
   const hint = preOrder && !product.preOrder?.open
     ? "Pre-orders aren't open."
     : outOfStock
@@ -241,16 +235,13 @@ export default function ProductOverview({ product, initialCartCount }: { product
             </button>}
             <button
               type="button"
-              onClick={preOrder ? placeReservation : () => addToCart(true)}
+              onClick={preOrder ? openPreOrderCheckout : () => addToCart(true)}
               disabled={buttonDisabled}
               className="h-[47px] w-full rounded-[9px] border border-[#00B775] bg-[#199E72] font-heading text-[15px] text-white transition hover:bg-[#178660] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {preOrder ? (pending ? "Placing pre-order…" : "Pre-Order Now") : "Buy Now"}
+              {preOrder ? (pending ? "Opening checkout…" : "Pre-Order Now") : "Buy Now"}
             </button>
           </div>
-          <p role="status" className={`mt-2 min-h-6 text-[12px] ${message?.tone === "error" ? "text-[#B3261E]" : "text-[#199E72]"}`}>
-            {message?.text}
-          </p>
         </div>
       </div>
 
