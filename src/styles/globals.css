@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer utilities {
+  .bottom-above-footer {
+    bottom: calc(var(--bottom-gap, 1.5rem) + var(--page-footer-offset, 0px));
+  }
+}
+
 @layer base {
   :root {
     --background: 105 100% 97%;

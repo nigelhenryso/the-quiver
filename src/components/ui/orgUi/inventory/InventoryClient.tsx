@@ -282,7 +282,7 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
         <div
           role="region"
           aria-label="Bulk actions"
-          className={`font-body fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-[10px] bg-[#004D31] px-5 py-3 text-[13px] text-white shadow-[0_4px_12px_rgba(0,0,0,0.3)]`}
+          className={`font-body fixed bottom-above-footer left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-[10px] bg-[#004D31] px-5 py-3 text-[13px] text-white shadow-[0_4px_12px_rgba(0,0,0,0.3)]`}
         >
           <span>
             {selected.size} {selected.size === 1 ? "Product" : "Products"} Selected
@@ -395,7 +395,7 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
       )}
 
       {/* small message after publish / unpublish */}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-6 right-6 z-50">
+      <div aria-live="polite" className="pointer-events-none fixed bottom-above-footer right-6 z-50">
         {toast && (
           <p
             className={`font-body rounded-[8px] bg-[#004D31] px-4 py-2.5 text-[13px] font-bold text-white shadow-lg`}
