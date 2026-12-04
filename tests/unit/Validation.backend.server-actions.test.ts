@@ -438,10 +438,11 @@ describe('Product save: prepareProduct', () => {
 });
 
 // ===========================================================================================
-//  VAL-INP-112, VAL-INP-116   Rating comment (submitRating)
+//  VAL-INP-112, VAL-INP-116   Rating comment (submitRatings)
 // ===========================================================================================
-describe('submitRating', () => {
+describe('submitRatings', () => {
   const insert = jest.fn();
+  const entry = (rating: number, comment = '', productId = 'p-1') => [{ productId, rating, comment }];
   beforeEach(() => {
     insert.mockResolvedValue({ error: null });
     jest.mocked(createServerSupabase).mockResolvedValue({
@@ -452,16 +453,16 @@ describe('submitRating', () => {
 
   describe('VAL-INP-112 [BACKEND] (Destructive) Rating comment maximum and HTML', () => {
     it('501 characters are refused with the 500-character message, 500 are accepted', async () => {
-      const refused = await submitRating('order-1', 4, 'c'.repeat(501));
+      const refused = await submitRatings('order-1', entry(4, 'c'.repeat(501)));
       expect(refused).toEqual({ ok: false, message: expect.stringMatching(/500 characters/i) });
       expect(insert).not.toHaveBeenCalled();
 
-      expect((await submitRating('order-1', 4, 'c'.repeat(500))).ok).toBe(true);
+      expect((await submitRatings('order-1', entry(4, 'c'.repeat(500)))).ok).toBe(true);
     });
 
     it('an HTML comment is stored as plain text and never echoed back', async () => {
       const comment = '<img src=x onerror=alert(1)>';
-      const result = await submitRating('order-1', 5, comment);
+      const result = await submitRatings('order-1', entry(5, comment));
 
       expect(JSON.stringify(result)).not.toContain('<img');
       expect(valuesOf(insert.mock.calls[0][0])).toContain(comment);
@@ -470,7 +471,28 @@ describe('submitRating', () => {
 
   describe('VAL-INP-116 [BACKEND] Missing required value gets a message, not a crash', () => {
     it.each([0, 6, 3.5, Number.NaN])('rating %p is refused with a "select a star rating" message', async (rating) => {
-      const result = await submitRating('order-1', rating, '');
+      const result = await submitRatings('order-1', entry(rating));
+
+      expect(result).toEqual({ ok: false, message: expect.stringMatching(/star rating/i) });
+      expect(insert).not.toHaveBeenCalled();
+    });
+
+    it('an empty list of ratings is refused with a message', async () => {
+      const result = await submitRatings('order-1', []);
+
+      expect(result).toEqual({ ok: false, message: expect.stringMatching(/rate at least one/i) });
+      expect(insert).not.toHaveBeenCalled();
+    });
+
+    it('one product listed twice is refused', async () => {
+      const result = await submitRatings('order-1', [...entry(4), ...entry(5)]);
+
+      expect(result).toEqual({ ok: false, message: expect.stringMatching(/only be rated once/i) });
+      expect(insert).not.toHaveBeenCalled();
+    });
+
+    it('one bad rating in a list of two refuses the whole list (all or nothing)', async () => {
+      const result = await submitRatings('order-1', [...entry(4, '', 'p-1'), ...entry(0, '', 'p-2')]);
 
       expect(result).toEqual({ ok: false, message: expect.stringMatching(/star rating/i) });
       expect(insert).not.toHaveBeenCalled();
