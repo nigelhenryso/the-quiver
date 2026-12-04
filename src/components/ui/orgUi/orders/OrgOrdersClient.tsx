@@ -235,7 +235,7 @@ export default function OrgOrdersClient({ orders, initialStatus = "all", initial
         <div
           role="region"
           aria-label="Selected order actions"
-          className="fixed bottom-10 left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-[14px] bg-[#034529] px-4 py-3 text-[13px] text-white shadow-md sm:gap-x-6 sm:px-5 sm:py-4"
+          className="fixed bottom-above-footer left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-[14px] bg-[#034529] px-4 py-3 text-[13px] text-white shadow-md [--bottom-gap:2.5rem] sm:gap-x-6 sm:px-5 sm:py-4"
         >
           <span aria-live="polite">{activeSelection.length} {activeSelection.length === 1 ? "Order" : "Orders"} Selected</span>
           <button type="button" onClick={clearSelection} className="rounded-sm underline underline-offset-4 hover:text-[#D2F0DE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">

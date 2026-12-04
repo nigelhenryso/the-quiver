@@ -215,16 +215,19 @@ export default function AddProductForm({ categories, showListingDetails = false,
     const submitAction = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
     if (!images[0] && (!existing || existing.images.length > 0 || images.some(Boolean))) {
       setCoverError(true);
+      showToast("error", "Add a cover photo to continue.");
       coverGroup.current?.querySelector("button")?.focus();
       return;
     }
     if (!selectedCategory && (!existing || (existing.category_id ?? "") !== categoryId)) {
       setNotice("A product category is required before continuing.");
+      showToast("error", "A product category is required before continuing.");
       categoryTrigger.current?.focus();
       return;
     }
     if (!description.trim() && !existing) {
       setNotice("Enter a product description before continuing.");
+      showToast("error", "Enter a product description before continuing.");
       form.querySelector<HTMLTextAreaElement>("#product-description")?.focus();
       return;
     }
@@ -280,11 +283,14 @@ export default function AddProductForm({ categories, showListingDetails = false,
       pendingProduct.current = null;
       setSaveUnconfirmed(false);
       setNotice("");
+      showToast("success", existing ? "Product changes saved." : published ? "Product published." : "Unpublished product saved.");
       router.replace("/inventory");
     } catch (error) {
       console.error("Could not save product", error);
       setSaveUnconfirmed(Boolean(pendingProduct.current));
-      setNotice(error instanceof Error ? error.message : "Couldn’t save the product. Please try again.");
+      const message = error instanceof Error ? error.message : "Couldn’t save the product. Please try again.";
+      setNotice(message);
+      showToast("error", message);
     } finally {
       savingRef.current = false;
       setSaving(false);

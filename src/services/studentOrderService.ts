@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isPreOrderOpen, type PreOrderSelection } from "@/src/lib/preOrders";
 import {
   ORDER_CART_TABLE,
   ORDER_TABLE,
   ORGANIZATION_TABLE,
+  PRODUCT_VARIANT_TABLE,
   STUDENT_TABLE,
 } from "@/src/lib/supabase/tables";
 import type { OrderStatus, ProductSize } from "@/src/types/enums";
@@ -53,6 +55,14 @@ type VariantRow = {
   price_override: number | string | null;
   image_url: string | null;
   Product: ProductRow | null; // null when Product RLS hides it (delisted / members-only)
+};
+
+type PreOrderVariant = Omit<VariantRow, "Product"> & {
+  Product: ProductRow & {
+    preorder_start_date: string | null;
+    preorder_end_date: string | null;
+    Organization: OrgRow | null;
+  };
 };
 
 type CartRow = {
@@ -201,11 +211,10 @@ export async function getCheckout(
   if (carts.length !== 1 || !carts[0].Organization) return null;
   const cart = carts[0];
 
-  const { data: student } = await supabase.from(STUDENT_TABLE)
-    .select("first_name, last_name, dlsu_email, personal_email, contact_no").eq("student_id", studentId)
-    .maybeSingle<{ first_name: string | null; last_name: string | null; dlsu_email: string | null; personal_email: string | null; contact_no: string | null }>();
-
-  const resolve = await resolveProductMedia(supabase, cartImageRefs(carts));
+  const [student, resolve] = await Promise.all([
+    getCheckoutStudent(supabase, studentId),
+    resolveProductMedia(supabase, cartImageRefs(carts)),
+  ]);
 
   const pickupContact = toPickupContact(cart.Organization!);
 
@@ -215,13 +224,63 @@ export async function getCheckout(
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((item) => toCartLine(item, resolve)),
     selectedIds: cart.OrderCartItem.filter((item) => wanted.has(item.cart_item_id)).map((item) => item.cart_item_id),
-    student: {
-      name: [student?.first_name, student?.last_name].filter(Boolean).join(" ") || "Student",
-      dlsuEmail: student?.dlsu_email ?? null,
-      personalEmail: student?.personal_email ?? null,
-      contactNo: student?.contact_no ?? null,
-    },
+    student,
     pickupContact,
+  };
+}
+
+async function getCheckoutStudent(supabase: SupabaseClient, studentId: string): Promise<CheckoutData["student"]> {
+  const { data } = await supabase.from(STUDENT_TABLE)
+    .select("first_name, last_name, dlsu_email, personal_email, contact_no").eq("student_id", studentId)
+    .maybeSingle<{ first_name: string | null; last_name: string | null; dlsu_email: string | null; personal_email: string | null; contact_no: string | null }>();
+
+  return {
+    name: [data?.first_name, data?.last_name].filter(Boolean).join(" ") || "Student",
+    dlsuEmail: data?.dlsu_email ?? null,
+    personalEmail: data?.personal_email ?? null,
+    contactNo: data?.contact_no ?? null,
+  };
+}
+
+export async function getPreOrderCheckout(
+  supabase: SupabaseClient,
+  studentId: string,
+  selection: PreOrderSelection,
+): Promise<CheckoutData | null> {
+  const { data: variant, error } = await supabase.from(PRODUCT_VARIANT_TABLE)
+    .select(`name, size, price_override, image_url,
+      Product!inner(${PRODUCT_FIELDS}, preorder_start_date, preorder_end_date, Organization(${ORG_FIELDS}))`)
+    .eq("variant_id", selection.variant)
+    .eq("product_id", selection.preorder)
+    .eq("Product.is_active", true)
+    .maybeSingle<PreOrderVariant>();
+  if (error) throw new Error("Couldn't load this pre-order.", { cause: error });
+  if (!variant?.Product.Organization || !isPreOrderOpen(variant.Product)) return null;
+
+  const product = variant.Product;
+  const org = variant.Product.Organization;
+  const unitPrice = Number(variant.price_override ?? product.price);
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) return null;
+  const cover = coverImage(product);
+  const [student, resolve] = await Promise.all([
+    getCheckoutStudent(supabase, studentId),
+    resolveProductMedia(supabase, [variant.image_url, cover, org.OrganizationImage[0]?.image_url ?? null]),
+  ]);
+  return {
+    organization: toOrg(org, resolve),
+    lines: [{
+      cartItemId: selection.variant,
+      productName: product.name,
+      variant: variantText(variant),
+      imageUrl: resolve(variant.image_url) ?? resolve(cover),
+      unitPrice,
+      quantity: selection.quantity,
+      stock: null,
+      available: true,
+    }],
+    selectedIds: [selection.variant],
+    student,
+    pickupContact: toPickupContact(org),
   };
 }
 
