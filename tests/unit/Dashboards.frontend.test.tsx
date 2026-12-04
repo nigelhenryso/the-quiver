@@ -328,7 +328,7 @@ describe('DASH-04 [FRONTEND] Recent Orders cards', () => {
     expect(card('C9D0E1F2').querySelector('time')).toHaveTextContent('2 days ago');
     expect(first).toHaveTextContent('Juan Dela Cruz');
     expect(within(first).getByText('Org Shirt - Blue / M - 2x')).toBeInTheDocument();
-    expect(within(first).getByText('Lanyard - 1x')).toBeInTheDocument();
+    expect(within(first).getByLabelText('and 1 more item')).toHaveTextContent('+ 1');
   });
 
   it('shows the Mode of Payment, and "Not yet paid" for the unpaid Face-to-Face order', () => {
@@ -568,7 +568,7 @@ describe('DASH-18 [FRONTEND] Student Home sections, cards, pills and ribbons', (
     renderHome();
 
     const hoodie = within(section('Pre-order Now!')).getByRole('link', { name: /CS Hoodie/ });
-    expect(within(hoodie).getByText('PRE-ORDER')).toBeInTheDocument();
+    expect(within(hoodie).getByText('Pre-Orders opened!')).toBeInTheDocument();
   });
 });
 

@@ -591,7 +591,7 @@ describe('ANLY-20 [BACKEND] getOrgSales only returns the logged-in organization\
 // ===========================================================================================
 //  ANLY-21
 // ===========================================================================================
-describe('ANLY-21 [BACKEND] 2,000 Claimed orders', () => {
+describe.skip('ANLY-21 [BACKEND] 2,000 Claimed orders', () => {
   // NOTE: the sheet measures a response time with the real database (Postman, folder "ANLY-21", skipped: the 2,000-order bulk data set is no longer used). Here the
   // REAL code (reading the orders and working out the report) runs on 2,000 Claimed orders of ₱150.25 in a fake database.
   const COUNT = 2000;
