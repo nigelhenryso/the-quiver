@@ -1,5 +1,7 @@
 "use client";
 
+import { showToast } from "@/src/lib/toast";
+
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,7 +29,6 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
   const [checked, setChecked] = useState(() => new Set(data.selectedIds));
   const [acknowledged, setAcknowledged] = useState(false);
   const [payment, setPayment] = useState<PaymentChoice>("ftf");
-  const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   // Same id for every submit of this checkout page, so a repeat can't create a second order.
   const [requestId] = useState(() => crypto.randomUUID());
@@ -38,7 +39,6 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
   const totalCost = selected.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
 
   function toggle(id: string) {
-    setMessage(null);
     setChecked((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
@@ -49,18 +49,18 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
 
   function checkOut() {
     if (selected.length === 0) {
-      setMessage("Select at least one item to check out.");
+      showToast("error", "Select at least one item to check out.");
       return;
     }
     if (!acknowledged) {
-      setMessage("Please acknowledge that orders cannot be cancelled.");
+      showToast("error", "Please acknowledge that orders cannot be cancelled.");
       return;
     }
-    setMessage(null);
     startTransition(async () => {
-      const result = await placeOrder(selected.map((line) => line.cartItemId), payment, acknowledged, requestId);
+      const result = await placeOrder(selected.map((line) => line.cartItemId), payment, acknowledged, requestId)
+        .catch(() => ({ ok: false as const, message: "Couldn't confirm your order. Try again." }));
       if (!result.ok) {
-        setMessage(result.message);
+        showToast("error", result.message);
         return;
       }
       // Online payment goes to Maya's hosted checkout page (another site).
@@ -171,7 +171,7 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
           <label className="mt-[18px] inline-flex cursor-pointer items-center gap-[21.5px] font-body">
             <DesignCheckbox
               checked={acknowledged}
-              onChange={(event) => { setAcknowledged(event.target.checked); setMessage(null); }}
+              onChange={(event) => setAcknowledged(event.target.checked)}
               label="I acknowledge that orders cannot be cancelled"
             />
             I acknowledge
@@ -231,7 +231,6 @@ export default function CheckoutClient({ data, cartHref }: { data: CheckoutData;
             {pending ? "Placing…" : "Check Out"}
           </button>
         </div>
-        <p role="status" className="w-full text-right text-[12px] text-[#B3261E]">{message}</p>
       </div>
     </div>
   );

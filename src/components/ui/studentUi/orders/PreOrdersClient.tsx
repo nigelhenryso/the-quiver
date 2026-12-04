@@ -1,5 +1,7 @@
 "use client";
 
+import { showToast } from "@/src/lib/toast";
+
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, X } from "lucide-react";
@@ -73,7 +75,6 @@ export default function PreOrdersClient({ orders, initialOrg }: { orders: Studen
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [reviewing, setReviewing] = useState(false);
   const [saving, startTransition] = useTransition();
-  const [notice, setNotice] = useState("");
   const activeOrg = org && groups.has(org) ? org : groups.keys().next().value ?? null;
   const changes = orders.flatMap((order): QuantityChange[] => {
     const previous = saved[order.id] ?? order;
@@ -82,7 +83,6 @@ export default function PreOrdersClient({ orders, initialOrg }: { orders: Studen
   });
 
   function changeQuantity(order: StudentPreOrder, quantity: number) {
-    setNotice("");
     setDrafts((current) => ({ ...current, [order.id]: quantity }));
   }
 
@@ -108,7 +108,9 @@ export default function PreOrdersClient({ orders, initialOrg }: { orders: Studen
       setErrors(failedChanges);
       if (Object.keys(failedChanges).length === 0) {
         setReviewing(false);
-        setNotice("Pre-order quantities saved.");
+        showToast("success", "Pre-order quantities saved.");
+      } else {
+        showToast("error", "Some pre-order changes couldn’t be saved. Check the highlighted orders and try again.");
       }
     });
   }
@@ -120,7 +122,6 @@ export default function PreOrdersClient({ orders, initialOrg }: { orders: Studen
 
   return (
     <div className={`font-body ${changes.length ? "pb-24" : ""}`}>
-      <p role="status" className="sr-only">{notice}</p>
       <OrgTabs label="Pre-order organizations" activeId={activeOrg} tabs={[...groups.values()].map(({ organization }) => ({
         organization,
         onSelect: () => show(organization.id),
