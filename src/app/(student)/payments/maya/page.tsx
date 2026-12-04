@@ -9,17 +9,19 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { MdOutlinePayments } from "react-icons/md";
+import { z } from "zod";
 import PayOnlineButton from "@/src/components/ui/studentUi/orders/PayOnlineButton";
 import { ToastOnMount } from "@/src/components/ui/ToastViewport";
 import { createClient } from "@/src/lib/supabase/server";
 import { confirmMayaPayment } from "@/src/services/onlinePaymentService";
+import { loadPreOrderPayment, recordMayaPreOrderPayment } from "@/src/services/preOrderPaymentService";
 import { orderReference } from "@/src/services/studentOrderService";
 
 export const metadata = {
   title: "Payment | The Quiver",
 };
 
-type SearchParams = Promise<{ order?: string; result?: string }>;
+type SearchParams = Promise<{ order?: string; preorder?: string; result?: string }>;
 
 const HEADLINE: Record<string, string> = {
   cancel: "Payment Cancelled.",
@@ -29,10 +31,38 @@ const HEADLINE: Record<string, string> = {
 
 async function MayaReturn({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  const { order: orderId, result = "" } = await searchParams;
+  const { order: orderId, preorder, result = "" } = await searchParams;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/");
+  if (preorder) {
+    if (!z.uuid().safeParse(preorder).success) redirect("/studentPreOrders");
+    const attempt = await loadPreOrderPayment(supabase, user.id, preorder);
+    if (!attempt) redirect("/studentPreOrders");
+
+    const ordersHref = `/studentPreOrders?${new URLSearchParams({ org: attempt.organization_id })}`;
+    const status = attempt.paid_at ? "paid" : await recordMayaPreOrderPayment(supabase, attempt.maya_reference);
+    if (status === "paid") redirect(ordersHref);
+
+    const expired = Date.now() - new Date(attempt.created_at).getTime() >= 60 * 60 * 1000;
+    const closed = status === "closed" || (expired && status === "unpaid");
+    return (
+      <section className="mx-auto max-w-[590px] space-y-4 rounded-[7.5px] border border-[#2F4531] bg-[#F5FEF2] p-8 text-center text-[#2F4531]">
+        <MdOutlinePayments aria-hidden="true" size={56} className="mx-auto text-[#199E72]" />
+        <h1 className="font-heading text-[21px]">{closed ? "Payment session ended" : "Pre-order payment pending"}</h1>
+        <p>{status === "error"
+          ? "Payment confirmation is temporarily unavailable. Check again in a moment."
+          : status === "processing" ? "Maya is processing your payment. Check again in a moment."
+          : closed ? "Return to the catalog to start a new checkout." : "Continue with Maya to complete your payment."}</p>
+        <div className="flex flex-wrap justify-center gap-4 font-heading text-[#008A58]">
+          {status === "unpaid" && !closed && <PayOnlineButton checkoutUrl={attempt.maya_redirect_url} className="underline" />}
+          {status === "error" && <Link href={`/payments/maya?preorder=${preorder}`} className="underline">Check payment again</Link>}
+          {closed && <Link href="/landing#pre-order" className="underline">Browse pre-orders</Link>}
+          <Link href={ordersHref} className="underline">Return to Pre-Orders</Link>
+        </div>
+      </section>
+    );
+  }
   if (!orderId) redirect("/studentOrders");
 
   const check = await confirmMayaPayment(supabase, user.id, orderId);
