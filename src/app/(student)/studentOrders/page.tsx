@@ -14,11 +14,11 @@ export const metadata = {
   title: "Orders | The Quiver",
 };
 
-type SearchParams = Promise<{ org?: string; status?: string }>;
+type SearchParams = Promise<{ org?: string; status?: string; orderId?: string }>;
 
 async function Orders({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  const { org, status } = await searchParams;
+  const { org, status, orderId } = await searchParams;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/");
@@ -40,7 +40,16 @@ async function Orders({ searchParams }: { searchParams: SearchParams }) {
   }
 
   // Tabs and filters switch in the browser from here on; ?org= / ?status= only pick the first view.
-  return <OrdersClient orders={orders} initialOrg={org ?? null} initialStatus={status ?? "all"} />;
+  const selectedOrder = orders.find((order) => order.id === orderId);
+  return (
+    <OrdersClient
+      key={selectedOrder?.id}
+      orders={orders}
+      initialOrg={selectedOrder?.organization?.id ?? org ?? null}
+      initialStatus={status ?? "all"}
+      initialOrderId={selectedOrder?.id}
+    />
+  );
 }
 
 // Figma: Student - Orders (All Purchases and Claimed views)

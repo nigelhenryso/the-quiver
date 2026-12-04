@@ -378,12 +378,14 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
   };
 }
 
-/** All of a student's orders, newest first. */
-export async function getStudentOrders(supabase: SupabaseClient, studentId: string): Promise<StudentOrder[]> {
-  const { data, error } = await supabase.from(ORDER_TABLE).select(ORDER_SELECT)
+/** A student's orders, newest first. Optionally limit the query to specific orders. */
+export async function getStudentOrders(supabase: SupabaseClient, studentId: string, orderIds?: string[]): Promise<StudentOrder[]> {
+  if (orderIds?.length === 0) return [];
+  const query = supabase.from(ORDER_TABLE).select(ORDER_SELECT)
     .eq("student_id", studentId)
-    .order("placed_at", { ascending: false })
-    .overrideTypes<BareOrderRow[], { merge: false }>();
+    .order("placed_at", { ascending: false });
+  if (orderIds) query.in("order_id", orderIds);
+  const { data, error } = await query.overrideTypes<BareOrderRow[], { merge: false }>();
   if (error) throw new Error(`Failed to load orders: ${error.message}`, { cause: error });
   const orders = await withOrderedProducts(supabase, data);
   const resolve = await resolveProductMedia(supabase, orderImageRefs(orders));
