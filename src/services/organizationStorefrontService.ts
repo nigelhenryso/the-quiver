@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isCatalogPreOrder, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
+import { hasPreOrderEnded, isCatalogPreOrder, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { ORGANIZATION_TABLE, PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import type { HomeProduct } from "@/src/types/StudentDashboard";
 import { resolveProductMedia } from "./productMedia";
@@ -86,6 +86,7 @@ export async function getOrganizationStorefront(supabase: SupabaseClient, orgId:
     imgDir: resolve(row.ProductImage[0]?.image_url ?? null) ?? resolve(row.ProductVariant[0]?.image_url ?? null),
     isPreOrder: isCatalogPreOrder(row, today),
     isPreOrderOpen: isPreOrderOpen(row, today),
+    isPreOrderClosed: row.has_catalog_preorder && hasPreOrderEnded(row, today),
   }));
   return { name: org.name, acronym: org.acronym, bio: org.bio, bannerUrl: resolve(org.banner_url), logoUrl: resolve(logo), products };
 }

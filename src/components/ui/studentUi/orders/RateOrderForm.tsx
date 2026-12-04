@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Star } from "lucide-react";
+import { showToast } from "@/src/lib/toast";
 import { submitRatings } from "@/src/actions/orderActions";
 
 const LIMIT = 500;
@@ -74,9 +75,10 @@ export default function RateOrderForm({ orderId, products }: { orderId: string; 
         ...draftFor(product.productId),
       })));
       if (!result.ok) {
-        setMessage(result.message);
+        showToast("error", result.message);
         return;
       }
+      showToast("success", "Your rating was submitted.");
       router.replace("/studentOrders?status=claimed");
     });
   }

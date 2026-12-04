@@ -5,6 +5,7 @@ import "../styles/globals.css";
 import { Footer } from "../components/ui/Footer";
 import PageScrollbar from "../components/ui/PageScrollbar";
 import SessionHeartbeat from "../components/auth/SessionHeartbeat";
+import ToastViewport from "../components/ui/ToastViewport";
 
 const defaultUrl = process.env.VERCEL_URL
   ? `https://${process.env.VERCEL_URL}`
@@ -38,6 +39,7 @@ export default function RootLayout({
         <Footer/>
         <PageScrollbar />
         <SessionHeartbeat />
+        <ToastViewport />
       </body>
     </html>
   );

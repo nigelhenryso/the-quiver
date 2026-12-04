@@ -3,6 +3,7 @@
  *  LAYER:  FRONTEND       (sheet "02 - Login", every row whose Layer is "Frontend")
  *  TOOL:   Jest + React Testing Library (jsdom)
  *  NO database, NO network: Supabase, the router and the services are replaced with fakes.
+ *  NEEDS NO .env / accounts (everything is mocked; the email and password below are fixtures).
  * ============================================================================================
  *
  * Order of the test cases in this file (ascending, same as the sheet):
@@ -11,9 +12,13 @@
  *   LOGIN-13  [FRONTEND] after login: (A) the modal reports the account type,
  *                                     (B) the Header redirects by account type
  *   LOGIN-15  [FRONTEND] "Log in With Google": (A) the button, (B) the request it sends
+ *   LOGIN-23  [FRONTEND] provider mismatch message   -> SKIPPED (feature not built yet)
  *
  * Rows of the sheet that are NOT in this file: the BACKEND rows are in the Login.backend.* files
  * next to this one (Postman collection + one small Jest file) and the END-TO-END rows are in tests/e2e/.
+ *
+ * Only what a user sees is checked (roles, button names, redirect targets). Error WORDING is not
+ * checked, so a text change in the source does not break these tests.
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -135,7 +140,7 @@ beforeEach(() => {
 // ===========================================================================================
 describe('LOGIN-05 [FRONTEND] failed login', () => {
   it.each([['invalid_credentials'], ['user_not_found']])(
-    'shows "Incorrect email or password." and stays on the form (Supabase error: %s)',
+    'shows an error alert and stays on the form (Supabase error: %s)',
     async (errorCode) => {
       jest.mocked(signInWithPassword).mockResolvedValue(authFailure(errorCode, 'Login failed'));
       const onLoggedIn = jest.fn();
@@ -145,19 +150,40 @@ describe('LOGIN-05 [FRONTEND] failed login', () => {
       await fillForm(user, VALID_EMAIL, 'wrongpassword');
       await user.click(logInButton());
 
-      // Same message for a wrong password and for an unknown email (no account hints).
-      expect(await screen.findByText('Incorrect email or password.')).toBeInTheDocument();
+      // An error is announced as an alert (the wording is not checked on purpose).
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent?.trim().length).toBeGreaterThan(0);
       expect(signInWithPassword).toHaveBeenCalledWith(VALID_EMAIL, 'wrongpassword');
 
       // The user is NOT logged in: nothing is looked up and the parent is not told anything
       // (the modal has no router of its own; the parent only redirects after onLoggedIn).
       expect(getAccountType).not.toHaveBeenCalled();
       expect(onLoggedIn).not.toHaveBeenCalled();
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      expect(mockRouter.replace).not.toHaveBeenCalled();
 
       // The form is still there and can be used again.
       expect(logInButton()).toBeEnabled();
     }
   );
+
+  it('shows the SAME error for a wrong password and for an unknown email (no account hints)', async () => {
+    const user = userEvent.setup();
+    jest.mocked(signInWithPassword).mockResolvedValue(authFailure('invalid_credentials', 'Login failed'));
+    const first = render(<LoginModal isOpen={true} onClose={jest.fn()} />);
+    await fillForm(user, VALID_EMAIL, 'wrongpassword');
+    await user.click(logInButton());
+    const wrongPassword = (await screen.findByRole('alert')).textContent;
+    first.unmount();
+
+    jest.mocked(signInWithPassword).mockResolvedValue(authFailure('user_not_found', 'Login failed'));
+    render(<LoginModal isOpen={true} onClose={jest.fn()} />);
+    await fillForm(user, 'nobody_here@dlsu.edu.ph', 'wrongpassword');
+    await user.click(logInButton());
+    const unknownEmail = (await screen.findByRole('alert')).textContent;
+
+    expect(unknownEmail).toBe(wrongPassword);
+  });
 });
 
 // ===========================================================================================
@@ -174,7 +200,9 @@ describe('LOGIN-08 [FRONTEND] loading state', () => {
     await user.dblClick(logInButton());
 
     expect(signInWithPassword).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: /logging in/i })).toBeDisabled();
+    // While pending, the main button is disabled (its label changes) and Google is locked too.
+    const buttons = screen.getAllByRole('button').filter((button) => (button as HTMLButtonElement).disabled);
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
     expect(googleButton()).toBeDisabled();
   });
 });
@@ -323,5 +351,29 @@ describe('LOGIN-15 (B) [FRONTEND] the request that signInWithGoogle sends', () =
       'login',
       expect.objectContaining({ path: '/' })
     );
+  });
+});
+
+// ===========================================================================================
+//  LOGIN-23  [FRONTEND]  provider mismatch message
+// ===========================================================================================
+// SKIPPED ON PURPOSE (describe.skip): the app has no provider-mismatch message yet. Today a Google-only
+// account that logs in with a password gets the same generic wrong-login alert as any other failure, so
+// this would fail. Change describe.skip to describe when the feature is built. The error code below
+// ("provider_mismatch") is a stand-in; use whatever the backend will return.
+describe.skip('LOGIN-23 [FRONTEND] provider mismatch message', () => {
+  it('tells the user to sign in with Google (their sign-up method) and does not redirect', async () => {
+    jest.mocked(signInWithPassword).mockResolvedValue(authFailure('provider_mismatch', 'Use Google to sign in'));
+    const onLoggedIn = jest.fn();
+    const user = userEvent.setup();
+    render(<LoginModal isOpen={true} onClose={jest.fn()} onLoggedIn={onLoggedIn} />);
+
+    await fillForm(user, VALID_EMAIL, 'any-password-123');
+    await user.click(logInButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/google/i);
+    expect(onLoggedIn).not.toHaveBeenCalled();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { showToast } from "@/src/lib/toast";
+
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -151,7 +153,6 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
   const [activeId, setActiveId] = useState(carts[0]?.organization.id ?? null);
   // Unchecked lines; everything checkable starts checked (as in the design).
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
-  const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const cart = carts.find((entry) => entry.organization.id === activeId) ?? carts[0] ?? null;
@@ -210,11 +211,11 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
     });
   }
 
-  function run(action: () => Promise<{ ok: boolean; message?: string }>) {
-    setMessage(null);
+  function run(action: () => Promise<{ ok: boolean; message?: string }>, successMessage: string) {
     startTransition(async () => {
-      const result = await action();
-      if (!result.ok) setMessage(result.message ?? "Something went wrong.");
+      const result = await action().catch(() => ({ ok: false, message: "Couldn't confirm the cart update. Try again." }));
+      if (result.ok) showToast("success", successMessage);
+      else showToast("error", result.message ?? "Couldn't update the cart.");
     });
   }
 
@@ -227,7 +228,7 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
         savedQuantities.current.set(id, quantity);
         return;
       }
-      setMessage(result.message);
+      showToast("error", result.message);
       // Undo only if no newer click is waiting to be saved.
       if (!saveTimers.current.has(id) && saving.current.get(id) === next) {
         const fallback = savedQuantities.current.get(id);
@@ -241,7 +242,6 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
   }
 
   function changeQuantity(id: string, quantity: number) {
-    setMessage(null);
     setLocalQuantities((current) => ({ ...current, [id]: quantity }));
     clearTimeout(saveTimers.current.get(id));
     saveTimers.current.set(id, setTimeout(() => {
@@ -263,7 +263,7 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
 
   function remove() {
     if (selected.length === 0) {
-      setMessage("Select the items you want to remove.");
+      showToast("error", "Select the items you want to remove.");
       return;
     }
     const ids = selected.map((line) => line.cartItemId);
@@ -271,7 +271,7 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
     run(async () => {
       await Promise.all(ids.map((id) => saving.current.get(id)));
       return removeCartItems(ids);
-    });
+    }, "Selected items removed from your cart.");
   }
 
   function changeOption(id: string, inventoryId: string) {
@@ -281,12 +281,12 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
       // The server may merge lines here, so take its quantities from now on.
       if (result.ok) setLocalQuantities({});
       return result;
-    });
+    }, "Cart item updated.");
   }
 
   async function placeOrder() {
     if (selected.length === 0) {
-      setMessage("Select at least one item to order.");
+      showToast("error", "Select at least one item to order.");
       return;
     }
     const ids = selected.map((line) => line.cartItemId);
@@ -314,7 +314,7 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
         activeId={cart.organization.id}
         tabs={(singleOrg ? [cart] : carts).map((entry) => ({
           organization: entry.organization,
-          onSelect: () => { setActiveId(entry.organization.id); setMessage(null); },
+          onSelect: () => setActiveId(entry.organization.id),
         }))}
       />
       <section
@@ -371,7 +371,6 @@ export default function CartClient({ carts, singleOrg }: { carts: OrgCart[]; sin
             </button>
           </div>
         </div>
-        <p role="status" className="mt-3 min-h-6 text-right font-body text-[12px] text-[#B3261E]">{message}</p>
       </section>
     </div>
   );

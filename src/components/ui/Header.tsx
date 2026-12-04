@@ -13,6 +13,7 @@ import { supabase } from '@/src/lib/supabase/client';
 import { signOut } from '@/src/services/authService';
 import { getAccountType } from '@/src/services/accountService';
 import { HOME_ROUTE } from '@/src/lib/routes';
+import { queueSuccessToast, showToast } from '@/src/lib/toast';
 import StudentSearch from './studentUi/StudentSearch';
 
 type AuthModal = 'login' | 'signup' | 'profile' | null;
@@ -81,6 +82,7 @@ export const Header = ({
 
     if (error) {
       setAuthError(AUTH_ERRORS[error] ?? AUTH_ERRORS.failed);
+      showToast('error', AUTH_ERRORS[error] ?? AUTH_ERRORS.failed);
       setActiveModal('signup');
     } else {
       setActiveModal('profile');
@@ -527,7 +529,9 @@ export const Header = ({
         } else {
           setRedirecting(true);
           openModal(null);
-          window.location.replace(HOME_ROUTE[account]); // full load: fresh server render with the new session
+          const home = HOME_ROUTE[account];
+          queueSuccessToast(home, 'You’re signed in.');
+          window.location.replace(home); // full load: fresh server render with the new session
         }
       }}
     />

@@ -11,6 +11,15 @@ export default {
   ],
   theme: {
     extend: {
+      keyframes: {
+        "toast-countdown": {
+          from: { strokeDashoffset: "0" },
+          to: { strokeDashoffset: "100" },
+        },
+      },
+      animation: {
+        "toast-countdown": "toast-countdown linear forwards",
+      },
       colors: {
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",

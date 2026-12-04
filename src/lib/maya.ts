@@ -1,7 +1,17 @@
 // Maya Checkout (sandbox) — server only: uses MAYA_PUBLIC_KEY / MAYA_SECRET_KEY.
 // Docs: https://developers.maya.ph/reference/createv1checkout · https://developers.maya.ph/reference/getpaymentviarequestreferencenumber-1
 
+import { headers } from "next/headers";
+
 const baseUrl = () => process.env.MAYA_BASE_URL ?? "https://pg-sandbox.paymaya.com";
+
+/** This site's origin for Maya's return URLs. */
+export async function mayaReturnOrigin() {
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
+  const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+  return `${protocol}://${host}`;
+}
 
 function basicAuth(key: string | undefined) {
   if (!key) throw new Error("Maya API keys are not configured (MAYA_PUBLIC_KEY / MAYA_SECRET_KEY).");

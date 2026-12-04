@@ -9,6 +9,7 @@ import { GoogleLogo, ArrowRight } from '../logos';
 import { setRememberMe, supabase } from '@/src/lib/supabase/client';
 import { loginSchema, toFieldErrors, type LoginInput } from '@/src/lib/zodSchemas/authSchema';
 import { getAccountType, type AccountType } from '@/src/services/accountService';
+import { showToast } from '@/src/lib/toast';
 import {
   otpErrorMessage,
   resendEmailOtp,
@@ -81,6 +82,7 @@ export default function LoginModal({
     const result = loginSchema.safeParse(formData);
     if (!result.success) {
       setErrors(toFieldErrors<Field>(result.error.issues));
+      showToast('error', 'Check your email and password and try again.');
       return;
     }
     setErrors({});
@@ -94,15 +96,18 @@ export default function LoginModal({
       setLoading(false);
       if (resendError) {
         setFormError(otpErrorMessage(resendError));
+        showToast('error', otpErrorMessage(resendError));
         return;
       }
       setOtpError(null);
       setVerifyEmail(result.data.email);
+      showToast('success', 'Verification code sent.');
       return;
     }
     if (error || !data.user) {
       setLoading(false);
       setFormError('Incorrect email or password.');
+      showToast('error', 'Incorrect email or password.');
       return;
     }
 
@@ -116,6 +121,7 @@ export default function LoginModal({
     setFormData({ email: '', password: '' });
     setRememberMeChecked(false);
     setVerifyEmail(null);
+    if (account === 'new') showToast('success', 'Signed in. Complete your profile to continue.');
     onLoggedIn?.(account);
   };
 
@@ -128,12 +134,14 @@ export default function LoginModal({
     if (error) {
       setVerifying(false);
       setOtpError(otpErrorMessage(error));
+      showToast('error', otpErrorMessage(error));
       return;
     }
     // verifyOtp signs the user in.
     const userId = data.user?.id ?? (await supabase.auth.getUser()).data.user?.id;
     setVerifying(false);
     if (userId) await finishLogin(userId);
+    else showToast('error', 'Could not confirm your sign-in. Please try again.');
   };
 
   /** Emails a new code to the address on the code screen. */
@@ -142,6 +150,7 @@ export default function LoginModal({
     setOtpError(null);
     const { error } = await resendEmailOtp(verifyEmail);
     if (error) setOtpError(otpErrorMessage(error));
+    showToast(error ? 'error' : 'success', error ? otpErrorMessage(error) : 'Verification code sent.');
   };
 
   /** Starts "Log in with Google", using the "Remember me" checkbox. */
@@ -152,6 +161,7 @@ export default function LoginModal({
     const { error } = await signInWithGoogle('login');
     if (error) {
       setFormError(error.message);
+      showToast('error', error.message);
       setGoogleLoading(false);
     }
   };

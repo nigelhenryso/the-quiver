@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Lock, Upload } from "lucide-react";
-import { setOrgBanner, setOrgLogo, updateOrgProfile, type SettingsResult } from "@/src/actions/orgSettingsActions";
+import { setOrgBanner, setOrgLogo, updateOrgProfile } from "@/src/actions/orgSettingsActions";
+import { showToast } from "@/src/lib/toast";
 import { supabase } from "@/src/lib/supabase/client";
 import { toFieldErrors } from "@/src/lib/zodSchemas/authSchema";
 import { ORG_BANNER_TYPES, ORG_LOGO_TYPES, orgBannerFileSchema, orgLogoFileSchema, orgProfileSchema, type OrgProfileInput } from "@/src/lib/zodSchemas/orgSettingsSchema";
 import { PRODUCT_MEDIA_BUCKET } from "@/src/services/productMedia";
-import { FormMessage, PrimaryButton, SecondaryButton, SettingsCard, focusRing } from "./SettingsShell";
+import { PrimaryButton, SecondaryButton, SettingsCard, focusRing } from "./SettingsShell";
 
 export type OrgProfileValues = {
   name: string;
@@ -64,7 +65,6 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
   const [logoError, setLogoError] = useState<string | null>(null);
   const [bannerDraft, setBannerDraft] = useState<{ file: File; preview: string } | null>();
   const [bannerError, setBannerError] = useState<string | null>(null);
-  const [result, setResult] = useState<SettingsResult | null>(null);
   const [errors, setErrors] = useState<Partial<Record<ProfileField, string>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [saving, startSaving] = useTransition();
@@ -97,7 +97,6 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
 
   /** Updates fields; re-validates live after the first save attempt, otherwise just clears that field's error. */
   const update = (patch: Partial<OrgProfileValues>) => {
-    setResult(null);
     const next = { ...values, ...patch };
     setValues(next);
     if (submitted) validate(next);
@@ -108,7 +107,6 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
 
   function pickLogo(file: File | undefined) {
     setLogoError(null);
-    setResult(null);
     if (!file) return;
     const parsed = orgLogoFileSchema.safeParse(file);
     if (!parsed.success) return setLogoError(parsed.error.issues[0]?.message ?? "Choose another image.");
@@ -117,7 +115,6 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
   }
 
   function removeLogo() {
-    setResult(null);
     setLogoFile(null);
     setLogoPreview(null);
     if (fileInput.current) fileInput.current.value = "";
@@ -125,7 +122,6 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
 
   function pickBanner(file: File | undefined) {
     if (!file) return;
-    setResult(null);
     const parsed = orgBannerFileSchema.safeParse(file);
     if (!parsed.success) {
       if (bannerInput.current) bannerInput.current.value = "";
@@ -137,7 +133,6 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
   }
 
   function setBannerRemoval(remove = true) {
-    setResult(null);
     setBannerError(null);
     setBannerDraft(remove && initial.bannerUrl ? null : undefined);
     if (bannerInput.current) bannerInput.current.value = "";
@@ -151,14 +146,12 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
     setBannerRemoval(false);
     setErrors({});
     setSubmitted(false);
-    setResult(null);
   }
 
   function save() {
-    setResult(null);
     setSubmitted(true);
     const parsed = validate(values);
-    if (!parsed.success || logoError || bannerError) return setResult({ ok: false, message: "Fill in the missing fields first." });
+    if (!parsed.success || logoError || bannerError) return showToast("error", "Check the highlighted fields and try again.");
     startSaving(async () => {
       if (logoChanged) {
         let path: string | null = null;
@@ -167,15 +160,15 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
           const { error } = await supabase.storage.from(PRODUCT_MEDIA_BUCKET).upload(path, logoFile, { contentType: logoFile.type });
           if (error) {
             console.error("Could not upload organization logo", error);
-            return setResult({ ok: false, message: "Couldn't upload the logo. Try again." });
+            return showToast("error", "Couldn't upload the logo. Try again.");
           }
         }
-        const logo = await setOrgLogo(path);
-        if (!logo.ok) return setResult(logo);
+        const logo = await setOrgLogo(path).catch(() => ({ ok: false, message: "Couldn't confirm the logo update. Try again." }));
+        if (!logo.ok) return showToast("error", logo.message);
       }
       // The server action re-checks the same schema.
-      const saved = await updateOrgProfile(formInput(values));
-      if (!saved.ok) return setResult(saved);
+      const saved = await updateOrgProfile(formInput(values)).catch(() => ({ ok: false, message: "Couldn't confirm the profile update. Try again." }));
+      if (!saved.ok) return showToast("error", saved.message);
 
       if (bannerDraft !== undefined) {
         let path: string | null = null;
@@ -184,16 +177,16 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
           const { file } = bannerDraft;
           path = `${orgId}/org-banner/${crypto.randomUUID()}.${ORG_BANNER_TYPES[file.type]}`;
           const { error } = await storage.upload(path, file, { contentType: file.type });
-          if (error) return setResult({ ok: false, message: "Couldn't upload the banner. Try again." });
+          if (error) return showToast("error", "Couldn't upload the banner. Try again.");
         }
         const banner = await setOrgBanner(path).catch(() => ({ ok: false as const, message: "Couldn't confirm the banner update. Try again." }));
         if (!banner.ok) {
           if (path) await storage.remove([path]);
-          return setResult(banner);
+          return showToast("error", banner.message);
         }
         setBannerRemoval(false);
       }
-      setResult(saved);
+      showToast("success", saved.message ?? "Organization profile updated.");
       setLogoFile(null);
       router.refresh();
     });
@@ -206,7 +199,6 @@ export default function ProfileSettingsForm({ orgId, initial, colleges }: {
         description="Manage your organization's public store identity here."
         footer={
           <>
-            <FormMessage result={result} />
             <SecondaryButton onClick={discard} disabled={saving}>Discard Changes</SecondaryButton>
             <PrimaryButton type="submit" disabled={saving}>
               <Check aria-hidden="true" size={16} strokeWidth={2.25} />
