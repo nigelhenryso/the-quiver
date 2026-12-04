@@ -17,6 +17,48 @@ const canCheckOut = (line: CartLine) => line.available && line.stock > 0 && line
 /** How long to wait after the last +/- click before saving the quantity. */
 const QUANTITY_SAVE_DELAY_MS = 400;
 
+/** Typeable quantity box. Saves on Enter or when the box loses focus, kept within 1…stock; Escape undoes the typing. */
+function QuantityInput({ line, onQuantity }: { line: CartLine; onQuantity: (quantity: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const cancelled = useRef(false);
+  const max = Math.max(1, line.stock);
+
+  function commit() {
+    if (cancelled.current) {
+      cancelled.current = false;
+      setDraft(null);
+      return;
+    }
+    if (draft === null) return;
+    const typed = Number.parseInt(draft, 10);
+    setDraft(null);
+    if (!Number.isFinite(typed)) return;
+    const quantity = Math.min(max, Math.max(1, typed));
+    if (quantity !== line.quantity) onQuantity(quantity);
+  }
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      aria-label={`Quantity of ${line.productName}`}
+      value={draft ?? String(line.quantity)}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setDraft(event.target.value.replace(/\D/g, "").slice(0, 4))}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          cancelled.current = true;
+          event.currentTarget.blur();
+        }
+      }}
+      className="h-[26px] w-[38px] rounded-[4px] border border-[#87A289] bg-white text-center font-body text-[14px] font-bold text-[#2F4531] outline-none focus:border-[#199E72] focus:ring-2 focus:ring-[#199E72]/30"
+    />
+  );
+}
+
 /** Figma: Student - Order Shopping Cart → Order Card. */
 function CartRow({
   line, orgName, checked, onToggle, onQuantity, onOption, busy,
@@ -81,7 +123,7 @@ function CartRow({
         )}
         {problem && <p className="mt-1 text-[12px] text-[#B3261E]">{problem}</p>}
       </div>
-      <div role="group" aria-label={`Quantity of ${line.productName}`} className="flex items-center gap-[27px] font-body">
+      <div role="group" aria-label={`Quantity of ${line.productName}`} className="flex items-center gap-[18px] font-body">
         <button
           type="button"
           aria-label="Decrease quantity"
@@ -91,9 +133,7 @@ function CartRow({
         >
           <MdRemove aria-hidden="true" size={14.5} />
         </button>
-        <output aria-live="polite" className="grid size-[20px] place-items-center rounded-[3px] bg-[#B9D9A8] text-[12px] text-[#87A289]">
-          {line.quantity}
-        </output>
+        <QuantityInput line={line} onQuantity={onQuantity} />
         <button
           type="button"
           aria-label="Increase quantity"

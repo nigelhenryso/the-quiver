@@ -35,11 +35,16 @@ export default function RecentOrderCard({ order }: { order: RecentOrder }) {
         {order.items.length === 0 ? (
           <p className="font-body text-[12px] text-[#9AA59E]">No items</p>
         ) : (
-          <ul className="font-body my-1 flex flex-col gap-[3px] pl-[2px] text-[12px] text-[#004D31]">
-            {order.items.map((item, i) => (
-              <li key={i}>{item}</li>
-            ))}
-          </ul>
+          <div className="font-body my-1 flex flex-col gap-[3px] pl-[2px] text-[12px]">
+            <p className="text-[#004D31]">
+              {order.items[0]}
+              {order.items.length > 1 && (
+                <span className="ml-1.5 font-bold text-[#9AA59E]" aria-label={`and ${order.items.length - 1} more item${order.items.length === 2 ? "" : "s"}`}>
+                  + {order.items.length - 1}
+                </span>
+              )}
+            </p>
+          </div>
         )}
         <p className="font-body text-[12px] text-[#9AA59E]">
           Mode of Payment: <span className="text-[#1E3A2C]">{order.paymentMode ?? "Not yet paid"}</span>

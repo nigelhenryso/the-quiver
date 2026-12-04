@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from './Button';
-import { DoorOpen, Loader2, Search, Settings } from 'lucide-react';
+import { DoorOpen, Loader2, Settings, UserRound } from 'lucide-react';
 import { QuiverLogo, ShoppingCartLogo, UserLogo, MarketLogo } from './logos';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -14,6 +14,7 @@ import { signOut } from '@/src/services/authService';
 import { getAccountType } from '@/src/services/accountService';
 import { HOME_ROUTE } from '@/src/lib/routes';
 import { queueSuccessToast, showToast } from '@/src/lib/toast';
+import StudentSearch from './studentUi/StudentSearch';
 
 type AuthModal = 'login' | 'signup' | 'profile' | null;
 
@@ -279,23 +280,7 @@ export const Header = ({
                     fontSize={15}
                   />
                 </div>
-                <label className="order-4 flex h-10 w-full items-center gap-2 rounded-lg border border-[#A4B99F] bg-[#F1FBEE] px-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[#008A58] md:order-none md:w-auto md:min-w-0 md:flex-1 lg:mr-[1.85vw] lg:h-[35px]">
-                  <Search size={18} aria-hidden="true" className="shrink-0 text-[#68836D]" />
-                  <span className="relative min-w-0 flex-1 font-body text-sm">
-                    <input
-                      type="search"
-                      aria-label="Search org merchandise"
-                      placeholder="Search org merchandise"
-                      className="peer block w-full bg-transparent text-[#1E3A2C] outline-none placeholder:text-transparent"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 hidden truncate text-[#8FA98B] peer-placeholder-shown:block"
-                    >
-                      Search org merchandise
-                    </span>
-                  </span>
-                </label>
+                <StudentSearch />
                 <div className="flex h-9 shrink-0 items-center justify-evenly gap-5 border-l border-[#00B775] pl-5 lg:h-[70%] lg:w-full lg:gap-0 lg:pl-0"> {/* NAV OPTIONS: divider right after the search bar, cart + account spread evenly across the rest */}
                   <div ref={cartMenuRef} className="relative">
                     <button
@@ -328,6 +313,19 @@ export const Header = ({
                         role="menu"
                         className={USER_MENU_CLASS}
                       >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsUserMenuOpen(false);
+                            router.push('/studentProfile');
+                          }}
+                          className={`${USER_MENU_ITEM_CLASS} text-[#145B46] hover:bg-[#E6FAF2] focus-visible:bg-[#E6FAF2]`}
+                        >
+                          <UserRound aria-hidden="true" size={15} strokeWidth={2.25} />
+                          Profile
+                        </button>
+                        <div role="separator" className="mx-2 my-1 h-px bg-[#E2E8F0]" />
                         <button
                           type="button"
                           role="menuitem"
