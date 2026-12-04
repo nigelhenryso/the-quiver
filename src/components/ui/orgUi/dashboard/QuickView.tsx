@@ -24,7 +24,7 @@ export default function QuickView({
           label="Orders for Processing"
           badge={stats.pendingPaymentVerification > 0 ? <Badge tone="warning">Needs Review</Badge> : undefined}
           linkLabel="View More"
-          href="/orgOrders"
+          href="/orgOrders?status=pending-verification"
         />
         <StatCard
           value={stats.pendingClaim}
