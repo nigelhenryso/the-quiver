@@ -10,6 +10,7 @@ type UploadSlotProps = {
   required?: boolean;
   inlineCaption?: boolean;
   compact?: boolean;
+  fitImage?: boolean;
   file: File | null;
   savedUrl?: string | null;
   hasSavedFile?: boolean;
@@ -18,7 +19,7 @@ type UploadSlotProps = {
 };
 
 // one dotted upload box, shows a preview after a file is picked
-export default function UploadSlot({ kind, caption, required, inlineCaption, compact, file, savedUrl, hasSavedFile, onPick, onRemove }: UploadSlotProps) {
+export default function UploadSlot({ kind, caption, required, inlineCaption, compact, fitImage, file, savedUrl, hasSavedFile, onPick, onRemove }: UploadSlotProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const displayUrl = previewUrl ?? savedUrl;
@@ -49,7 +50,7 @@ export default function UploadSlot({ kind, caption, required, inlineCaption, com
           {displayUrl ? (
             kind === "image" ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={displayUrl} alt="" className="h-full w-full object-cover" />
+              <img src={displayUrl} alt="" className={`h-full w-full ${fitImage ? "object-contain" : "object-cover"}`} />
             ) : (
               <video src={displayUrl} muted className="h-full w-full object-cover" />
             )

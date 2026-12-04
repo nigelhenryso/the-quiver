@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { showToast } from "@/src/lib/toast";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
+import { deleteInventoryProduct } from "@/src/actions/inventoryActions";
 import { supabase } from "@/src/lib/supabase/client";
 import { PRODUCT_TABLE } from "@/src/lib/supabase/tables";
 import ConfirmModal, { type ModalMode } from "./ConfirmModal";
@@ -149,19 +150,9 @@ export default function InventoryClient({ initialProducts }: { initialProducts: 
     try {
       if (modal.mode === "delete") {
         const [productId] = modal.ids;
-        const { data, error } = await supabase
-          .from(PRODUCT_TABLE)
-          .delete()
-          .eq("product_id", productId)
-          .select("product_id")
-          .maybeSingle();
-        if (error?.code === "23503") {
-          reportError("This product has orders or preorders. You can unpublish it instead.");
-          return;
-        }
-        if (error) throw error;
-        if (!data) {
-          reportError("The product could not be found or you no longer have access. Refresh your inventory and try again.");
+        const error = await deleteInventoryProduct(productId);
+        if (error) {
+          setSaveError(error);
           return;
         }
         setProducts((previous) => previous.filter((product) => product.productId !== productId));
