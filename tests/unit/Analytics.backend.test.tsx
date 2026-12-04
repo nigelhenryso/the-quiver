@@ -666,7 +666,7 @@ describe('ANLY-26 [BACKEND] Dashboard Monthly sales = Sales page This Month (Dec
 
   // KNOWN GAP (Decision 5): the Dashboard adds every PAID order, so the paid Ready for Pickup order (₱300.50) makes it
   // show ₱1,551.25 while the Sales page keeps ₱1,250.75.
-  itKnownGap('getOrgDashboard (Monthly) returns 1250.75 too: the paid Ready for Pickup order is excluded', async () => {
+  it('getOrgDashboard (Monthly) returns 1250.75 too: the paid Ready for Pickup order is excluded', async () => {
     const dashboard = await getOrgDashboard(fakeSupabase(seedTables(seed)), ORG_A, NOW);
 
     expect(dashboard?.salesByPeriod.Monthly).toBeCloseTo(1250.75, 2);

@@ -564,7 +564,7 @@ describe('DASH-18 [FRONTEND] Student Home sections, cards, pills and ribbons', (
 
   // KNOWN GAP: the card can show a "PRE-ORDER" pill (preOrderBadge), but the home page never switches it
   // on for the "Pre-order Now!" row, so the cards there only carry the "Pre-Orders opened!" ribbon.
-  itKnownGap('the cards of "Pre-order Now!" show a "PRE-ORDER" pill', () => {
+  it('the cards of "Pre-order Now!" show a "PRE-ORDER" pill', () => {
     renderHome();
 
     const hoodie = within(section('Pre-order Now!')).getByRole('link', { name: /CS Hoodie/ });

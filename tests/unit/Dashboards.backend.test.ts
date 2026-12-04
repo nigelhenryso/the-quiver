@@ -410,7 +410,7 @@ describe('DASH-14 [BACKEND] the widgets follow an order Processing -> Ready for 
 
   // KNOWN GAP (Decision 5): the app adds an online order to the sales as soon as it is PAID (while it is still
   // Processing), so the sales are already +300.50 before the order is Claimed and do not move at step 3.
-  itKnownGap('Total Sales stay the same at steps 1 and 2 and increase by the order total (₱300.50) only at step 3', async () => {
+  it('Total Sales stay the same at steps 1 and 2 and increase by the order total (₱300.50) only at step 3', async () => {
     const processing = await readDashboard([order('Processing'), ...others], { now: NOW });
     const ready = await readDashboard([order('R4P'), ...others], { now: NOW });
     const done = await readDashboard([order('Claimed'), ...others], { now: NOW });
