@@ -32,11 +32,12 @@ function ordersHref(org: string | null, status: string) {
  * happens in the browser (no server round trip); the URL is updated so the view survives a refresh.
  */
 export default function OrdersClient({
-  orders, initialOrg, initialStatus,
+  orders, initialOrg, initialStatus, initialOrderId,
 }: {
   orders: StudentOrder[];
   initialOrg: string | null;
   initialStatus: string;
+  initialOrderId?: string;
 }) {
   // Org tabs in order of most recent purchase.
   const orgs = new Map<string, OrgSummary>();
@@ -49,7 +50,7 @@ export default function OrdersClient({
     () => (ORDER_FILTERS.some((entry) => entry.key === initialStatus) ? initialStatus : "all"),
   );
   const filter = ORDER_FILTERS.find((entry) => entry.key === statusKey) ?? ORDER_FILTERS[0];
-  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [receiptId, setReceiptId] = useState<string | null>(initialOrderId ?? null);
   const [page, setPage] = useState(1);
   const receipt = orders.find((order) => order.id === receiptId) ?? null;
 
@@ -135,7 +136,10 @@ export default function OrdersClient({
           </nav>
         )}
       </section>
-      {receipt && <OrderReceiptModal key={receipt.id} order={receipt} onClose={() => setReceiptId(null)} />}
+      {receipt && <OrderReceiptModal key={receipt.id} order={receipt} onClose={() => {
+        setReceiptId(null);
+        if (receipt.id === initialOrderId) window.history.replaceState(null, "", ordersHref(activeOrg, statusKey));
+      }} />}
     </div>
   );
 }

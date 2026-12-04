@@ -1,84 +1,77 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
-import { isPreOrderOpen, PREORDER_MAX_QUANTITY } from "@/src/lib/preOrders";
+import { createMayaCheckout, mayaReturnOrigin } from "@/src/lib/maya";
+import { preOrderSelectionSchema, type PreOrderSelection } from "@/src/lib/preOrders";
 import { createClient } from "@/src/lib/supabase/server";
-import { PRE_ORDER_TABLE, PRODUCT_VARIANT_TABLE } from "@/src/lib/supabase/tables";
-import { canEditPreOrder, getStudentPreOrder } from "@/src/services/studentPreOrderService";
+import { loadPreOrderPayment } from "@/src/services/preOrderPaymentService";
+import { getPreOrderCheckout } from "@/src/services/studentOrderService";
+import type { PlaceOrderResult } from "./orderActions";
 
-const editSchema = z.object({
-  id: z.uuid(),
-  version: z.string().min(1),
-  quantity: z.number().int().min(1).max(PREORDER_MAX_QUANTITY),
-});
+export async function placePreOrder(
+  selection: PreOrderSelection,
+  acknowledged: boolean,
+  displayedPrice: number,
+): Promise<PlaceOrderResult> {
+  const parsed = preOrderSelectionSchema.safeParse(selection);
+  if (!parsed.success) return { ok: false, message: "Choose a valid variant and quantity." };
+  if (acknowledged !== true) return { ok: false, message: "Please acknowledge that pre-orders cannot be cancelled." };
 
-const reserveSchema = z.object({
-  id: z.uuid(),
-  productId: z.uuid(),
-  variantId: z.uuid(),
-  quantity: z.number().int().min(1).max(PREORDER_MAX_QUANTITY),
-});
-
-export async function reservePreOrder(input: z.input<typeof reserveSchema>) {
-  const parsed = reserveSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: "Choose a valid variant and quantity." } as const;
-
+  const intent = parsed.data;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { ok: false, message: "Sign in again to place a pre-order." } as const;
+  if (!user) return { ok: false, message: "Sign in again to place a pre-order." };
 
-  const { id, productId, variantId, quantity } = parsed.data;
-  const { data: existing, error: readError } = await supabase.from(PRE_ORDER_TABLE)
-    .select("organization_id").eq("preorder_id", id).eq("student_id", user.id)
-    .maybeSingle<{ organization_id: string }>();
-  if (readError) return { ok: false, message: "Couldn't check your pre-order. Try again." } as const;
-  if (existing) return { ok: true, organizationId: existing.organization_id } as const;
+  const returnPath = `/payments/maya?preorder=${intent.request}`;
+  try {
+    const existing = await loadPreOrderPayment(supabase, user.id, intent.request);
+    if (existing) return { ok: true, orderId: intent.request, redirectTo: returnPath };
 
-  const { data: variant, error: variantError } = await supabase.from(PRODUCT_VARIANT_TABLE)
-    .select("Product!inner(organization_id, preorder_start_date, preorder_end_date)")
-    .eq("variant_id", variantId)
-    .eq("product_id", productId)
-    .eq("Product.is_active", true)
-    .maybeSingle<{ Product: { organization_id: string; preorder_start_date: string | null; preorder_end_date: string | null } }>();
-  if (variantError) return { ok: false, message: "Couldn't check this product. Try again." } as const;
-  if (!variant || !isPreOrderOpen(variant.Product)) {
-    return { ok: false, message: "Pre-orders for this option aren't open." } as const;
+    const checkout = await getPreOrderCheckout(supabase, user.id, intent);
+    if (!checkout) return { ok: false, message: "This pre-order is no longer available." };
+    const [line] = checkout.lines;
+    if (line.unitPrice !== displayedPrice) {
+      return { ok: false, message: "The price changed. Refresh checkout to review the new total." };
+    }
+    const total = Math.round(line.unitPrice * line.quantity * 100) / 100;
+
+    // Version 8 UUIDs identify pre-order payments in the shared Maya webhook.
+    const uuid = randomUUID();
+    const reference = `${uuid.slice(0, 14)}8${uuid.slice(15)}`;
+    const back = `${await mayaReturnOrigin()}${returnPath}`;
+    const maya = await createMayaCheckout({
+      referenceNumber: reference,
+      totalAmount: total,
+      items: [{
+        name: line.variant ? `${line.productName} (${line.variant})` : line.productName,
+        quantity: line.quantity,
+        totalAmount: total,
+      }],
+      buyer: { email: checkout.student.dlsuEmail },
+      redirectUrl: { success: back, failure: back, cancel: back },
+    });
+
+    // Only send the student to Maya after their checkout is saved. Concurrent submissions
+    // can open sessions, but only the session saved for this request can be reached.
+    const { data: inserted, error } = await supabase.rpc("save_preorder_checkout", {
+      p_token: process.env.PAYMENT_SERVER_TOKEN,
+      p_preorder_id: intent.request,
+      p_product_id: intent.preorder,
+      p_variant_id: intent.variant,
+      p_quantity: intent.quantity,
+      p_total: total,
+      p_maya_reference: reference,
+      p_maya_redirect_url: maya.redirectUrl,
+    });
+    if (error) {
+      if (error.code === "22023") return { ok: false, message: error.message };
+      throw error;
+    }
+    revalidatePath("/studentPreOrders");
+    return { ok: true, orderId: intent.request, redirectTo: inserted ? maya.redirectUrl : returnPath };
+  } catch (error) {
+    console.error("Could not start pre-order checkout", error);
+    return { ok: false, message: "Couldn't open Maya Checkout. Try again." };
   }
-
-  const { error } = await supabase.from(PRE_ORDER_TABLE).insert({
-    preorder_id: id,
-    student_id: user.id,
-    organization_id: variant.Product.organization_id,
-    variant_id: variantId,
-    quantity,
-  });
-  if (error) return { ok: false, message: "Couldn't confirm your pre-order. Try again." } as const;
-  revalidatePath("/studentPreOrders");
-  return { ok: true, organizationId: variant.Product.organization_id } as const;
-}
-
-export async function updateStudentPreOrder(input: z.input<typeof editSchema>) {
-  const parsed = editSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: "Choose a valid quantity." } as const;
-
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { ok: false, message: "Sign in again to edit your pre-order." } as const;
-
-  const change = parsed.data;
-  const { data: row, error: readError } = await getStudentPreOrder(supabase, user.id, change.id);
-  if (readError) return { ok: false, message: "Couldn't load this pre-order. Try again." } as const;
-  if (!row || !canEditPreOrder(row)) return { ok: false, message: "This pre-order can no longer be edited." } as const;
-  if (row.updated_at !== change.version) return { ok: false, message: "This pre-order changed. Refresh the page and try again." } as const;
-  const { data, error } = await supabase.from(PRE_ORDER_TABLE)
-    .update({ quantity: change.quantity, updated_at: new Date().toISOString() })
-    .eq("preorder_id", row.preorder_id)
-    .eq("student_id", user.id)
-    .eq("updated_at", row.updated_at)
-    .select("quantity, updated_at")
-    .maybeSingle<{ quantity: number; updated_at: string }>();
-  if (error) return { ok: false, message: "Couldn't save this pre-order. Try again." } as const;
-  if (!data) return { ok: false, message: "This pre-order changed. Refresh the page and try again." } as const;
-  return { ok: true, quantity: data.quantity, version: data.updated_at } as const;
 }

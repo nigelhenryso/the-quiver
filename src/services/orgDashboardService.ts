@@ -4,9 +4,9 @@ import {
   ORDER_TABLE,
   ORGANIZATION_TABLE,
 } from "@/src/lib/supabase/tables";
-import type { OrderStatus, ProductSize } from "@/src/types/enums";
+import type { OrderStatus, PaymentModeType, ProductSize } from "@/src/types/enums";
 import { DASHBOARD_PERIODS, type Completion, type DashboardPeriod, type OrgDashboard, type RecentOrder } from "@/src/types/Dashboard";
-import { manilaDateKey, termBounds } from "@/src/lib/sales";
+import { countsAsSale, manilaDateKey, termBounds } from "@/src/lib/sales";
 import type { ProductImage } from "@/src/types/ProductImage";
 import { DEFAULT_VARIANT_NAME } from "@/src/types/ProductVariant";
 import { resolveProductMedia } from "./productMedia";
@@ -33,7 +33,7 @@ type OrderRow = {
   status: OrderStatus | null;
   placed_at: string;
   Student: { first_name: string | null; last_name: string | null } | null;
-  Payment: { amount: number; made_at: string; PaymentMode: { name: string } | null }[];
+  Payment: { amount: number; made_at: string; PaymentMode: { name: string; type: PaymentModeType } | null }[];
 };
 
 /**
@@ -140,7 +140,7 @@ export async function getOrgDashboard(
   if (orderIds.length > 0) {
     const { data, error } = await supabase
       .from(ORDER_TABLE)
-      .select("order_id, status, placed_at, Student!Order_student_id_fkey(first_name, last_name), Payment(amount, made_at, PaymentMode(name))")
+      .select("order_id, status, placed_at, Student!Order_student_id_fkey(first_name, last_name), Payment(amount, made_at, PaymentMode(name, type))")
       .in("order_id", orderIds)
       .order("placed_at", { ascending: false })
       .returns<OrderRow[]>(); //this returns the orders ids mapped to to their logistical statuses (payments and all that)
@@ -163,13 +163,14 @@ export async function getOrgDashboard(
   ) as Record<DashboardPeriod, Completion>;
   for (const o of orders) {
     const key = manilaDateKey(o.placed_at);
-    const paid = o.Payment.length > 0;
-    const total = paid ? orgTotal(o.order_id) : 0;
+    const paidDigitally = o.Payment.some((p) => p.PaymentMode?.type === "DIGITAL");
+    const isSale = countsAsSale(o.status, paidDigitally);
+    const total = isSale ? orgTotal(o.order_id) : 0;
     for (const period of DASHBOARD_PERIODS) {
       if (!inBounds(key, bounds[period])) continue;
       completionByPeriod[period].total += 1;
       if (o.status === "Claimed") completionByPeriod[period].completed += 1;
-      if (paid) salesByPeriod[period] += total;
+      if (isSale) salesByPeriod[period] += total;
     }
   }
 

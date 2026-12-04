@@ -1,19 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { showToast } from "@/src/lib/toast";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Trash2 } from "lucide-react";
 import { calSans, lato } from "@/src/styles/fonts";
-import type { Category } from "@/src/types/Category";
+import { isShirtCategory, type Category } from "@/src/types/Category";
 import { supabase } from "@/src/lib/supabase/client";
-import { saveInventoryProduct } from "@/src/actions/inventoryActions";
-import { prepareProduct, removeProductUploads, type PreparedProductSave, type SavedMedia, type VariantFields } from "@/src/services/createProduct";
+import { deleteInventoryProduct, saveInventoryProduct } from "@/src/actions/inventoryActions";
+import { prepareProduct, removeProductUploads, type PreparedProductSave, type SavedMedia, type SizeOption, type SizeStock, type VariantFields } from "@/src/services/createProduct";
 import type { EditableProduct } from "@/src/services/editProduct";
+import { PRODUCT_MEDIA_LIMIT } from "@/src/services/productMedia";
+import { PRODUCT_SIZES } from "@/src/types/enums";
 import UploadSlot from "./UploadSlot";
+import ConfirmModal from "./ConfirmModal";
 import ProductListingDetails, { productHeadingClass, productInputStyle } from "./ProductListingDetails";
-import { basicInformationFieldWidth, basicInformationRowClass, productCardClass, productFormGridClass, productFormProgressClass, productFormSectionsClass } from "./productFormLayout";
+import { basicInformationFieldWidth, basicInformationRowClass, productCardClass, productFormGridClass, productFormPageWidthClass, productFormProgressClass, productFormSectionsClass } from "./productFormLayout";
 
 const IMAGE_CAPTIONS = ["Cover Photo", "Image 1", "Image 2", "Image 3", "Image 4", "Image 5"];
 const NAME_MAX = 100;
@@ -65,6 +70,8 @@ export default function AddProductForm({ categories, showListingDetails = false,
   const router = useRouter();
   const [images, setImages] = useState<(File | SavedMedia | null)[]>(() => IMAGE_CAPTIONS.map((_, index) => existing?.images[index] ?? null));
   const [video, setVideo] = useState<File | SavedMedia | null>(existing?.video ?? null);
+  const [sizeChart, setSizeChart] = useState<File | SavedMedia | null>(existing?.sizeChart ?? null);
+  const [sizeChartError, setSizeChartError] = useState("");
   const [mediaError, setMediaError] = useState("");
   const [categoryId, setCategoryId] = useState(existing?.category_id ?? "");
   const [name, setName] = useState(existing?.name ?? "");
@@ -75,13 +82,28 @@ export default function AddProductForm({ categories, showListingDetails = false,
   const [variants, setVariants] = useState<VariantFields[]>(() => existing?.variants.map((row) => ({
     ...row, image: null, stock: new Map(Object.entries(row.stock)),
   })) ?? []);
+  const [initialProductSizes] = useState<SizeStock>(() => {
+    const identity = existing?.identity;
+    const sizes: SizeOption[] = PRODUCT_SIZES.filter((size) => identity?.sizes?.[size]);
+    if (identity?.base && (sizes.length || existing?.variants.length)) sizes.unshift("");
+    const stock = new Map<SizeOption, string>([["", existing ? String(identity?.base?.stock ?? 0) : ""]]);
+    for (const size of PRODUCT_SIZES) {
+      const option = identity?.sizes?.[size];
+      if (option) stock.set(size, String(option.stock));
+    }
+    return { sizes, stock };
+  });
+  const [productSizes, setProductSizes] = useState(initialProductSizes);
+  // Keep saved size records when editing variants. Unsaved sizes stay in the draft if the variants are removed.
+  const activeProductSizes = variants.length ? initialProductSizes : productSizes;
   const [saving, setSaving] = useState(false);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{ error?: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const savingRef = useRef(false);
   const pendingProduct = useRef<PreparedProductSave | null>(null);
   const coverGroup = useRef<HTMLDivElement>(null);
   const categoryTrigger = useRef<HTMLButtonElement>(null);
-  const actionBar = useRef<HTMLDivElement>(null);
   const videoRequest = useRef(0);
   const [checkingVideo, setCheckingVideo] = useState(false);
   const inputClass = showListingDetails ? `${productInputStyle} w-full` : fieldClass;
@@ -92,24 +114,7 @@ export default function AddProductForm({ categories, showListingDetails = false,
     .map((category) => ({ value: category.category_id, label: category.name }));
   if (showListingDetails) categoryOptions.push({ value: otherCategory?.category_id ?? OTHER_CATEGORY, label: "Other" });
   const selectedCategory = categoryOptions.find((option) => option.value === categoryId);
-
-  useEffect(() => {
-    const bar = actionBar.current;
-    const page = bar?.closest<HTMLElement>("[data-add-product-page]");
-    if (!bar || !page) return;
-
-    const reserveBarHeight = () => {
-      page.style.setProperty("--product-action-bar-height", `${bar.offsetHeight}px`);
-    };
-    const observer = new ResizeObserver(reserveBarHeight);
-    reserveBarHeight();
-    observer.observe(bar);
-
-    return () => {
-      observer.disconnect();
-      page.style.removeProperty("--product-action-bar-height");
-    };
-  }, [showListingDetails]);
+  const showSizeChart = isShirtCategory(selectedCategory?.label);
 
   useEffect(() => {
     if (!showListingDetails) return;
@@ -163,27 +168,83 @@ export default function AddProductForm({ categories, showListingDetails = false,
     setVideo(null);
   };
 
+  function pickSizeChart(file: File) {
+    if (!file.type.startsWith("image/")) {
+      setSizeChartError("The size chart must be an image file.");
+      return;
+    }
+    if (file.size > PRODUCT_MEDIA_LIMIT) {
+      setSizeChartError("The size chart must be 30 MB or smaller.");
+      return;
+    }
+    setSizeChartError("");
+    setSizeChart(file);
+  }
+
+  const closeDeleteConfirmation = useCallback(() => {
+    if (!savingRef.current) setDeleteConfirmation(null);
+  }, []);
+
+  async function confirmDelete() {
+    if (!existing || !deleteConfirmation || savingRef.current || saveUnconfirmed) return;
+
+    savingRef.current = true;
+    setDeleting(true);
+    setDeleteConfirmation({});
+    try {
+      const error = await deleteInventoryProduct(existing.product_id);
+      if (error) {
+        setDeleteConfirmation({ error });
+        return;
+      }
+      setDeleteConfirmation(null);
+      router.replace("/inventory");
+    } catch (error) {
+      console.error("Could not delete product", error);
+      setDeleteConfirmation({ error: "Couldn’t delete the product. Please try again." });
+    } finally {
+      savingRef.current = false;
+      setDeleting(false);
+    }
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (checkingVideo || savingRef.current) return;
+    if (checkingVideo || savingRef.current || deleteConfirmation) return;
     const form = event.currentTarget;
+    const formData = new FormData(form);
+    const submitAction = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
     if (!images[0] && (!existing || existing.images.length > 0 || images.some(Boolean))) {
       setCoverError(true);
+      showToast("error", "Add a cover photo to continue.");
       coverGroup.current?.querySelector("button")?.focus();
       return;
     }
     if (!selectedCategory && (!existing || (existing.category_id ?? "") !== categoryId)) {
       setNotice("A product category is required before continuing.");
+      showToast("error", "A product category is required before continuing.");
       categoryTrigger.current?.focus();
       return;
     }
     if (!description.trim() && !existing) {
       setNotice("Enter a product description before continuing.");
+      showToast("error", "Enter a product description before continuing.");
       form.querySelector<HTMLTextAreaElement>("#product-description")?.focus();
       return;
     }
-    const published = existing?.is_active ?? (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") !== "unpublished";
-    const formData = new FormData(form);
+    if (!pendingProduct.current) {
+      const missingName = variants.findIndex((variant) => !variant.name.trim());
+      const missingImage = variants.findIndex((variant) => !variant.image && !variant.savedImage);
+      if (missingName >= 0 || missingImage >= 0) {
+        setNotice(missingName >= 0
+          ? `Enter a name for variant ${missingName + 1}.`
+          : `Upload an image for variant ${missingImage + 1}.`);
+        return;
+      }
+    }
+    const published = Boolean(existing?.is_active)
+      || submitAction === "published"
+      || (!existing && submitAction !== "unpublished");
     savingRef.current = true;
     setSaving(true);
     setNotice("Saving your product…");
@@ -197,8 +258,10 @@ export default function AddProductForm({ categories, showListingDetails = false,
           categoryName: categoryId === OTHER_CATEGORY ? "Other" : null,
           images: images.filter((image): image is File | SavedMedia => image !== null),
           video,
+          sizeChart: showSizeChart ? sizeChart : undefined,
           published,
           variants,
+          productSizes: activeProductSizes,
           form: formData,
           edit: existing?.identity,
         });
@@ -221,11 +284,14 @@ export default function AddProductForm({ categories, showListingDetails = false,
       pendingProduct.current = null;
       setSaveUnconfirmed(false);
       setNotice("");
+      showToast("success", existing ? "Product changes saved." : published ? "Product published." : "Unpublished product saved.");
       router.replace("/inventory");
     } catch (error) {
       console.error("Could not save product", error);
       setSaveUnconfirmed(Boolean(pendingProduct.current));
-      setNotice(error instanceof Error ? error.message : "Couldn’t save the product. Please try again.");
+      const message = error instanceof Error ? error.message : "Couldn’t save the product. Please try again.";
+      setNotice(message);
+      showToast("error", message);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -340,6 +406,26 @@ export default function AddProductForm({ categories, showListingDetails = false,
           </div>
         </Row>
 
+        {showSizeChart && (
+          <Row label="Size Chart" required={false}>
+            <UploadSlot
+              kind="image"
+              caption="Size Chart"
+              inlineCaption={showListingDetails}
+              fitImage
+              file={sizeChart instanceof File ? sizeChart : null}
+              savedUrl={sizeChart && !(sizeChart instanceof File) ? sizeChart.url : null}
+              hasSavedFile={Boolean(sizeChart && !(sizeChart instanceof File))}
+              onPick={pickSizeChart}
+              onRemove={() => {
+                setSizeChart(null);
+                setSizeChartError("");
+              }}
+            />
+            {sizeChartError && <p role="alert" className="mt-2 font-body text-sm text-[#B42318]">{sizeChartError}</p>}
+          </Row>
+        )}
+
         <Row label={showListingDetails ? "Product Name" : "*Product Name"} htmlFor="product-name" required={showListingDetails} center>
           <div className={`flex ${fieldWidth}`}>
             <input
@@ -386,49 +472,78 @@ export default function AddProductForm({ categories, showListingDetails = false,
   if (!showListingDetails) return basicInformation;
 
   return (
-    <form onSubmit={submit} onChange={() => setNotice("")} onInvalidCapture={() => setNotice("")} className={productFormGridClass}>
-      <aside className={`${productCardClass} ${productFormProgressClass}`}>
-        <nav aria-label="Form progress" className="font-body text-[14px]">
-          <p className="border-b border-[#E3E3E3] pb-2 text-[#64748B]">Progress</p>
-          <ul className="mt-2 flex flex-wrap gap-1 lg:flex-col">
-            {sections.map(({ id, label }) => (
-              <li key={id}>
-                <a
-                  href={`#${id}`}
-                  aria-current={activeSection === id ? "location" : undefined}
-                  className={`flex items-center justify-between gap-2 rounded-r border-l-4 px-3 py-2 ${activeSection === id ? "border-[#008A58] bg-[#E9FBF2] text-[#004D31]" : "border-transparent text-[#404040] hover:bg-[#F4F7F8]"}`}
-                >
-                  {label}
-                  {activeSection === id && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[#004D31]" />}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </aside>
-      <fieldset disabled={saving || saveUnconfirmed} className={productFormSectionsClass}>
-        {basicInformation}
-        <ProductListingDetails variants={variants} setVariants={setVariants} existing={existing} />
-      </fieldset>
-      <div ref={actionBar} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#D9E1EB] bg-white shadow-[0_-2px_6px_rgba(0,0,0,0.08)]">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-2 gap-y-2 px-6 py-3 font-body sm:gap-x-3 lg:px-10">
+    <form onSubmit={submit} onChange={() => setNotice("")} onInvalidCapture={() => setNotice("")}>
+      <div className={`${productFormPageWidthClass} ${productFormGridClass} pb-16`}>
+        <aside className={`${productCardClass} ${productFormProgressClass}`}>
+          <nav aria-label="Form progress" className="font-body text-[14px]">
+            <p className="border-b border-[#E3E3E3] pb-2 text-[#64748B]">Progress</p>
+            <ul className="mt-2 flex flex-wrap gap-1 lg:flex-col">
+              {sections.map(({ id, label }) => (
+                <li key={id}>
+                  <a
+                    href={`#${id}`}
+                    aria-current={activeSection === id ? "location" : undefined}
+                    className={`flex items-center justify-between gap-2 rounded-r border-l-4 px-3 py-2 ${activeSection === id ? "border-[#008A58] bg-[#E9FBF2] text-[#004D31]" : "border-transparent text-[#404040] hover:bg-[#F4F7F8]"}`}
+                  >
+                    {label}
+                    {activeSection === id && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[#004D31]" />}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+        <fieldset disabled={saving || saveUnconfirmed || deleting} className={productFormSectionsClass}>
+          {basicInformation}
+          <ProductListingDetails
+            variants={variants}
+            setVariants={setVariants}
+            productSizes={activeProductSizes}
+            setProductSizes={setProductSizes}
+            existing={existing}
+          />
+          {existing && (
+            <button
+              type="button"
+              onClick={() => setDeleteConfirmation({})}
+              className="flex w-full items-center justify-center gap-2 rounded-[6px] border border-[#B42318] px-3 py-2 font-body text-[13px] font-bold text-[#B42318] enabled:hover:bg-[#FDECEC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60"
+            >
+              <Trash2 size={16} aria-hidden="true" />
+              Delete Product
+            </button>
+          )}
+        </fieldset>
+      </div>
+      <div className="sticky bottom-0 z-40 border-t border-[#D9E1EB] bg-white shadow-[0_-2px_6px_rgba(0,0,0,0.08)]">
+        <div className={`${productFormPageWidthClass} flex flex-wrap items-center justify-end gap-x-2 gap-y-2 py-3 font-body sm:gap-x-3`}>
           <p role="status" className={notice ? "w-full text-sm text-[#004D31] lg:mr-auto lg:w-auto" : "sr-only"}>{notice}</p>
           {!saving && <Link href="/inventory" className="rounded-[6px] px-3 py-2 text-[13px] text-[#44536A] hover:bg-[#F4F7F8]">Cancel</Link>}
-          {!existing && !saveUnconfirmed && (
+          {!existing?.is_active && !saveUnconfirmed && (
             <button
               type="submit"
               value="unpublished"
-              disabled={checkingVideo || saving}
+              disabled={checkingVideo || saving || deleteConfirmation !== null}
               className="rounded-[6px] border border-[#C9D6CE] px-3 py-2 text-[13px] font-bold text-[#1E3A2C] hover:bg-[#F4F7F8] disabled:opacity-60"
             >
-              Save as Unpublished
+              {existing ? "Save Changes" : "Save as Unpublished"}
             </button>
           )}
-          <button type="submit" value="published" disabled={checkingVideo || saving} className="rounded-[6px] bg-[#008A58] px-3 py-2 text-[13px] font-bold text-white hover:bg-[#006B44] disabled:opacity-60">
-            {saving ? "Saving…" : saveUnconfirmed ? "Retry Save" : existing ? "Save Changes" : "Save and Publish"}
+          <button type="submit" value="published" disabled={checkingVideo || saving || deleteConfirmation !== null} className="rounded-[6px] bg-[#008A58] px-3 py-2 text-[13px] font-bold text-white hover:bg-[#006B44] disabled:opacity-60">
+            {saving ? "Saving…" : saveUnconfirmed ? "Retry Save" : existing?.is_active ? "Save Changes" : "Save and Publish"}
           </button>
         </div>
       </div>
+      {existing && deleteConfirmation && createPortal(
+        <ConfirmModal
+          mode="delete"
+          items={[{ id: existing.product_id, productId: existing.product_id, name: existing.name, stock: existing.stock }]}
+          onCancel={closeDeleteConfirmation}
+          onConfirm={confirmDelete}
+          saving={deleting}
+          error={deleteConfirmation.error}
+        />,
+        document.body,
+      )}
     </form>
   );
 }

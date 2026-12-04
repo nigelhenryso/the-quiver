@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Clock3, Info, MapPin, Plus, SquarePen, Trash2, X } from "lucide-react";
 import type { OrgOrderResult } from "@/src/actions/orgOrderActions";
 import { manilaDateKey } from "@/src/lib/sales";
+import { showToast } from "@/src/lib/toast";
 import { formatPeso } from "@/src/lib/utils";
 import type { OrgOrder, PickupVenue, PickupWindow } from "@/src/types/OrgOrders";
 
@@ -91,16 +92,24 @@ export default function OrderActionDialog(props: OrderActionDialogProps) {
   async function complete() {
     if (saving) return;
     if (props.mode === "process" && (!venues.length || venues.some((venue) => venue.windows.length === 0))) {
-      setNotice("Add at least one pickup venue and a time window for each venue.");
+      const message = "Add at least one pickup venue and a time window for each venue.";
+      setNotice(message);
+      showToast("error", message);
       return;
     }
     setNotice("");
     setSaving(true);
     try {
       const result = await (props.mode === "claim" ? props.onComplete() : props.onComplete(venues));
-      if (!result.ok) setNotice(result.message);
+      if (!result.ok) {
+        setNotice(result.message);
+        showToast("error", result.message);
+      } else {
+        showToast("success", `${orderNoun} ${isClaim ? "marked as claimed" : "processed"}.`);
+      }
     } catch {
       setNotice("Couldn't update the orders. Try again.");
+      showToast("error", "Couldn't update the orders. Try again.");
     } finally {
       setSaving(false);
     }
@@ -237,7 +246,7 @@ function EditorActions({ onCancel }: { onCancel: () => void }) {
 
 function VenueEditor({ name = "", onSave, onCancel }: { name?: string; onSave: (name: string) => void; onCancel: () => void }) {
   return (
-    <form className="mt-2 rounded-lg bg-[#004D31]/35 p-3" onSubmit={(event: FormEvent<HTMLFormElement>) => {
+    <form className="mt-2 rounded-lg bg-[#004D31]/35 p-3" onInvalidCapture={() => showToast("error", "Enter a pickup venue name.")} onSubmit={(event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       onSave(String(new FormData(event.currentTarget).get("venue")).trim());
     }}>
@@ -252,7 +261,7 @@ function VenueEditor({ name = "", onSave, onCancel }: { name?: string; onSave: (
 function WindowEditor({ window, onSave, onCancel }: { window?: PickupWindow; onSave: (values: WindowValues) => void; onCancel: () => void }) {
   const [error, setError] = useState("");
   return (
-    <form className="mt-2 rounded-lg bg-[#004D31]/35 p-3" onSubmit={(event: FormEvent<HTMLFormElement>) => {
+    <form className="mt-2 rounded-lg bg-[#004D31]/35 p-3" onInvalidCapture={() => showToast("error", "Check the pickup date and times.")} onSubmit={(event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       const date = String(form.get("date"));
@@ -260,6 +269,7 @@ function WindowEditor({ window, onSave, onCancel }: { window?: PickupWindow; onS
       const end = String(form.get("end"));
       if (end <= start) {
         setError("End time must be after start time.");
+        showToast("error", "End time must be after start time.");
         return;
       }
       onSave({ date, start, end });

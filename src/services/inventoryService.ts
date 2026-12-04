@@ -1,12 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getListingStatus, type ListingSchedule } from "@/src/lib/inventory";
+import { manilaToday } from "@/src/lib/preOrders";
 import type { InventoryProduct, InventoryVariant } from "@/src/types/Inventory";
 import { ORDER_INVENTORY_TABLE, PRODUCT_TABLE, PRODUCT_VARIANT_TABLE } from "@/src/lib/supabase/tables";
 import type { Order } from "@/src/types/Order";
 import type { Product as ProductRow } from "@/src/types/Product";
 import { DEFAULT_VARIANT_NAME, type ProductVariant } from "@/src/types/ProductVariant";
 import { resolveProductMedia } from "./productMedia";
+import { countsAsSale } from "@/src/lib/sales";
+import type { PaymentModeType } from "@/src/types/enums";
 
-type CatalogRow = Pick<ProductRow, "product_id" | "name" | "price" | "is_active"> & {
+type CatalogRow = Pick<ProductRow, "product_id" | "name" | "price"> & ListingSchedule & {
   Category: { name: string } | null;
   ProductImage: { image_url: string | null }[];
 };
@@ -15,7 +19,11 @@ type VariantRow = Pick<ProductVariant, "variant_id" | "product_id" | "name" | "s
   Inventory: { inventory_id: string; stock_quantity: number | null; sku: string | null } | null;
 };
 
-type SalesRow = { inventory_id: string; quantity: number; Order: Pick<Order, "placed_at"> };
+type SalesRow = {
+  inventory_id: string;
+  quantity: number;
+  Order: Pick<Order, "placed_at" | "status"> & { Payment: { PaymentMode: { type: PaymentModeType } | null }[] };
+};
 
 const QUERY_PAGE_SIZE = 500;
 const ID_BATCH_SIZE = 100;
@@ -55,7 +63,7 @@ export async function getOrgInventory(
     supabase
       .from(PRODUCT_TABLE)
       .select(`
-        product_id, name, price, is_active,
+        product_id, name, price, is_active, preorder_start_date, preorder_end_date, has_catalog_preorder,
         Category (name),
         ProductImage (image_url)
       `)
@@ -69,23 +77,7 @@ export async function getOrgInventory(
       .overrideTypes<CatalogRow[], { merge: false }>(),
   );
 
-  const products = new Map(catalog.map((row): [string, InventoryProduct] => [
-    row.product_id,
-    {
-      id: row.product_id,
-      productId: row.product_id,
-      name: row.name,
-      categories: row.Category?.name ? [row.Category.name] : [],
-      imageUrl: row.ProductImage[0]?.image_url ?? null,
-      price: Number(row.price),
-      stock: 0,
-      sales: 0,
-      isActive: row.is_active,
-      variants: [],
-    },
-  ]));
-
-  const productIds = [...products.keys()];
+  const productIds = catalog.map((row) => row.product_id);
   const inventoryById = new Map<string, { product: InventoryProduct; variant?: InventoryVariant }>();
   const variantsByProduct = new Map<string, VariantRow[]>();
   for (let offset = 0; offset < productIds.length; offset += ID_BATCH_SIZE) {
@@ -105,14 +97,29 @@ export async function getOrgInventory(
     }
   }
 
-  for (const [productId, variants] of variantsByProduct) {
-    const product = products.get(productId)!;
+  const today = manilaToday(now);
+  const rows: InventoryProduct[] = [];
+  for (const listing of catalog) {
+    const variants = variantsByProduct.get(listing.product_id) ?? [];
+    const totalStock = variants.reduce((total, row) => total + (row.Inventory?.stock_quantity ?? 0), 0);
+    const product: InventoryProduct = {
+      id: listing.product_id,
+      productId: listing.product_id,
+      name: listing.name,
+      categories: listing.Category?.name ? [listing.Category.name] : [],
+      imageUrl: listing.ProductImage[0]?.image_url ?? null,
+      price: Number(listing.price),
+      stock: totalStock,
+      sales: 0,
+      status: getListingStatus(listing, totalStock, today),
+      baseStockVariants: [],
+      variants: [],
+    };
     for (const row of variants) {
       const stock = row.Inventory?.stock_quantity ?? 0;
       const price = Number(row.price_override ?? product.price);
       const options = variantOptions(row);
 
-      product.stock += stock;
       let variant: InventoryVariant | undefined;
       if (options.length) {
         variant = {
@@ -126,6 +133,7 @@ export async function getOrgInventory(
         };
         product.variants.push(variant);
       } else {
+        product.baseStockVariants.push({ id: row.variant_id, sku: row.Inventory?.sku ?? null, stock });
         product.imageUrl ??= row.image_url;
         if (variants.length === 1) product.price = price;
       }
@@ -138,6 +146,7 @@ export async function getOrgInventory(
       || a.id.localeCompare(b.id),
     );
     product.imageUrl ??= product.variants.find((variant) => variant.imageUrl)?.imageUrl ?? null;
+    rows.push(product);
   }
 
   const inventoryIds = [...inventoryById.keys()];
@@ -146,22 +155,23 @@ export async function getOrgInventory(
     const sales = await readAll<SalesRow>("sales", (from, to) =>
       supabase
         .from(ORDER_INVENTORY_TABLE)
-        .select("inventory_id, quantity, Order!inner (placed_at)")
+        .select("inventory_id, quantity, Order!inner (placed_at, status, Payment (PaymentMode (type)))")
         .in("inventory_id", inventoryIds.slice(start, start + ID_BATCH_SIZE))
-        .eq("Order.status", "Claimed")
         .lte("Order.placed_at", asOf)
         .order("order_inventory_id")
         .range(from, to)
         .overrideTypes<SalesRow[], { merge: false }>(),
     );
     for (const line of sales) {
+      // same rule as the Sales page: digital payment (any status), or physical once Claimed
+      const paidDigitally = line.Order.Payment.some((p) => p.PaymentMode?.type === "DIGITAL");
+      if (!countsAsSale(line.Order.status, paidDigitally)) continue;
       const { product, variant } = inventoryById.get(line.inventory_id)!;
       product.sales += line.quantity;
       if (variant) variant.sales += line.quantity;
     }
   }
 
-  const rows = [...products.values()];
   const resolveImage = await resolveProductMedia(supabase, rows.flatMap((product) =>
     [product.imageUrl, ...product.variants.map((variant) => variant.imageUrl)],
   ));

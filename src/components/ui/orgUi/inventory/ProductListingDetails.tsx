@@ -6,7 +6,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { CalendarDays, Plus, Trash2, X } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { manilaToday } from "@/src/lib/preOrders";
-import type { VariantFields } from "@/src/services/createProduct";
+import type { SizeOption, SizeStock, VariantFields } from "@/src/services/createProduct";
 import type { EditableProduct } from "@/src/services/editProduct";
 import { PRODUCT_SIZES, type ProductSize } from "@/src/types/enums";
 import ConfirmModal from "./ConfirmModal";
@@ -22,6 +22,7 @@ const variantInputClass = `${productInputStyle} w-full min-w-0`;
 
 const fieldLabelClass = "font-body text-[14px] text-[#626963] sm:text-right";
 const salesRowClass = "grid items-center gap-2 sm:grid-cols-[5rem_minmax(0,1fr)] sm:gap-x-4";
+const requiredMark = <span aria-hidden="true" className="text-[#C52A35]">*</span>;
 
 function stockSizes(variant: VariantFields): (ProductSize | "")[] {
   return variant.sizes.length ? variant.sizes : [""];
@@ -31,13 +32,35 @@ function countStock(variant: VariantFields) {
   return stockSizes(variant).reduce((total, size) => total + (Number(variant.stock.get(size)) || 0), 0);
 }
 
-export default function ProductListingDetails({ variants, setVariants, existing }: {
+export default function ProductListingDetails({ variants, setVariants, productSizes, setProductSizes, existing }: {
   variants: VariantFields[];
   setVariants: Dispatch<SetStateAction<VariantFields[]>>;
+  productSizes: SizeStock;
+  setProductSizes: Dispatch<SetStateAction<SizeStock>>;
   existing?: EditableProduct;
 }) {
   const hasVariants = variants.length > 0;
-  const totalStock = variants.reduce((total, variant) => total + countStock(variant), 0);
+  const hasProductSizes = productSizes.sizes.length > 0;
+  const totalStock = variants.reduce((total, variant) => total + countStock(variant), 0)
+    + productSizes.sizes.reduce((total, size) => total + (Number(productSizes.stock.get(size)) || 0), 0);
+
+  function setProductStock(size: SizeOption, stock: string) {
+    setProductSizes((current) => ({ ...current, stock: new Map(current.stock).set(size, stock) }));
+  }
+
+  function addProductSize(size: SizeOption) {
+    setProductSizes((current) => {
+      const options: SizeOption[] = ["", ...PRODUCT_SIZES];
+      // Keep an existing one-size listing when adding a new size so its stock and order references stay intact.
+      const selected = new Set(current.sizes);
+      if (existing?.identity.base && !current.sizes.length && !hasVariants) selected.add("");
+      selected.add(size);
+      return {
+        ...current,
+        sizes: options.filter((option) => selected.has(option)),
+      };
+    });
+  }
 
   function addVariant() {
     const row: VariantFields = { rowId: crypto.randomUUID(), name: "", price: "", image: null, sizes: [], stock: new Map() };
@@ -48,6 +71,21 @@ export default function ProductListingDetails({ variants, setVariants, existing 
       <section id="sales-information" aria-labelledby="sales-information-heading" className={productCardClass}>
         <h2 id="sales-information-heading" className={productHeadingClass}>Sales Information</h2>
         <div className="mt-6 space-y-5">
+          {!hasVariants && (
+            <div className={salesRowClass}>
+              <span className={fieldLabelClass}>Sizes</span>
+              <SizeStockEditor
+                sizes={productSizes.sizes}
+                stock={productSizes.stock}
+                onAdd={addProductSize}
+                onRemove={(size) => setProductSizes((current) => ({
+                  ...current,
+                  sizes: current.sizes.filter((option) => option !== size),
+                }))}
+                onStockChange={setProductStock}
+              />
+            </div>
+          )}
           <div className={salesRowClass}>
             <span className={`${fieldLabelClass} ${hasVariants ? "sm:self-start sm:pt-2" : ""}`}>Variants</span>
             <div className="min-w-0 space-y-4">
@@ -56,10 +94,10 @@ export default function ProductListingDetails({ variants, setVariants, existing 
                   <table className="w-full min-w-[745px] table-fixed font-body text-[13px]">
                     <thead className="border-b border-[#B7DDD0] bg-[#F7FCFA] text-left text-[#005B46]">
                       <tr>
-                        <th scope="col" className="w-16 px-3 py-2 font-normal">Image</th>
-                        <th scope="col" className="w-[24%] px-3 py-2 font-normal">Variant Name</th>
-                        <th scope="col" className="w-[15%] px-3 py-2 font-normal">Variant Price</th>
-                        <th scope="col" className="px-2 py-2 font-normal">Sizes &amp; Stock Allotment</th>
+                        <th scope="col" className="w-16 px-3 py-2 font-normal">Image{requiredMark}</th>
+                        <th scope="col" className="w-[24%] px-3 py-2 font-normal">Variant Name{requiredMark}</th>
+                        <th scope="col" className="w-[15%] px-3 py-2 font-normal">Variant Price{requiredMark}</th>
+                        <th scope="col" className="px-2 py-2 font-normal">Sizes &amp; Stock Allotment{requiredMark}</th>
                         <th scope="col" className="w-[5.75rem] px-3 py-2 text-center font-normal">Total Stock</th>
                         <th scope="col" className="w-[4.75rem] px-3 py-2 text-center font-normal">Actions</th>
                       </tr>
@@ -89,13 +127,17 @@ export default function ProductListingDetails({ variants, setVariants, existing 
               </button>
             </div>
           </div>
-          <div hidden={hasVariants} className="max-w-3xl">
+          <div className="max-w-3xl">
             <div className="space-y-5">
-              <ListingInput id="product-stock" label="Stock" type="number" min="0" step="1" placeholder="0" defaultValue={existing ? existing.identity.base?.stock ?? 0 : undefined} required={!hasVariants} disabled={hasVariants} rowClassName={salesRowClass} className={salesInputClass} />
-              <ListingInput id="product-price" label="Price" type="number" min="0" step="0.01" placeholder="0.00" defaultValue={existing?.identity.base?.price ?? existing?.price} required={!hasVariants} disabled={hasVariants} currency rowClassName={salesRowClass} className={salesInputClass} />
+              <div hidden={hasVariants || hasProductSizes}>
+                <ListingInput id="product-stock" label="Stock" type="number" min="0" step="1" placeholder="0" value={productSizes.stock.get("") ?? ""} onChange={(event) => setProductStock("", event.target.value)} required={!hasVariants && !hasProductSizes} disabled={hasVariants || hasProductSizes} rowClassName={salesRowClass} className={salesInputClass} />
+              </div>
+              <div hidden={hasVariants}>
+                <ListingInput id="product-price" label="Price" type="number" min="0" step="0.01" placeholder="0.00" defaultValue={existing?.identity.base?.price ?? existing?.price} required={!hasVariants} disabled={hasVariants} currency rowClassName={salesRowClass} className={salesInputClass} />
+              </div>
             </div>
           </div>
-          {hasVariants && (
+          {(hasVariants || hasProductSizes) && (
             <div className="max-w-3xl pt-4">
               <ListingInput id="product-total-stock" label="Stock" value={totalStock} readOnly rowClassName={salesRowClass} className={`${salesInputClass} read-only:bg-[#F0F0F0] read-only:font-bold read-only:italic read-only:text-[#595959]`} />
             </div>
@@ -133,7 +175,6 @@ function PreOrderSwitch({ existing }: { existing?: EditableProduct }) {
   const [endDate, setEndDate] = useState(initialEnd ?? "");
   const today = manilaToday();
   const live = Boolean(existing?.is_active);
-  const savedPreOrder = Boolean(initialStart && initialEnd);
   const startLocked = live || Boolean(initialStart && initialStart <= today);
   const endLocked = live || Boolean(initialEnd && initialEnd < today);
   const minEndDate = startDate > today ? startDate : today;
@@ -142,7 +183,7 @@ function PreOrderSwitch({ existing }: { existing?: EditableProduct }) {
     <ListingSwitch
       id="pre-order"
       label="Pre-Order"
-      defaultChecked={savedPreOrder}
+      defaultChecked={Boolean(initialStart && initialEnd)}
       disabled={live}
       showDisabledDetails={live}
       details={
@@ -220,6 +261,99 @@ function ListingSwitch({ id, label, children, details, defaultChecked = false, d
   );
 }
 
+function SizeStockEditor({ variantName, sizes, stock, onAdd, onRemove, onStockChange }: {
+  variantName?: string;
+  sizes: SizeOption[];
+  stock: ReadonlyMap<string, string>;
+  onAdd: (size: SizeOption) => void;
+  onRemove: (size: SizeOption) => void;
+  onStockChange: (size: SizeOption, stock: string) => void;
+}) {
+  const availableSizes: SizeOption[] = PRODUCT_SIZES.filter((size) => !sizes.includes(size));
+  if (!variantName && sizes.length > 0 && !sizes.includes("")) availableSizes.unshift("");
+  const [pendingRemoval, setPendingRemoval] = useState<SizeOption | null>(null);
+  const closeConfirmation = useCallback(() => setPendingRemoval(null), []);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 font-body text-[13px]">
+        {sizes.map((size) => (
+            <div key={size} className="group/size relative inline-flex h-9 max-w-full items-center gap-1 rounded-[5px] border border-[#C9D6CE] px-1.5">
+              <span className="shrink-0 rounded-[4px] bg-[#B8D6CE] px-1.5 py-0.5 font-bold text-[#084C3E]">{size || "One size"}</span>
+              <input
+                aria-label={size ? `${variantName ? `${variantName} ` : ""}size ${size} stock` : `${variantName ?? "One size"} stock`}
+                name={variantName ? "variantStock" : "productSizeStock"}
+                type="number"
+                min="0"
+                step="1"
+                required
+                placeholder="0"
+                value={stock.get(size) ?? ""}
+                onChange={(event) => onStockChange(size, event.target.value)}
+                className="h-5 w-10 shrink-0 rounded-[4px] border border-[#C9D6CE] bg-white px-1 text-center text-[#1E3A2C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58] [appearance:textfield] [&::-webkit-inner-spin-button]:hidden [&::-webkit-outer-spin-button]:hidden"
+              />
+              <span aria-hidden="true" className="text-[10px] text-[#677182]">pcs</span>
+              {(size || !variantName) && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${size ? `size ${size}` : "one size"}${variantName ? ` from ${variantName}` : ""}`}
+                  onClick={() => setPendingRemoval(size)}
+                  className="absolute -right-1.5 -top-2.5 flex size-5 items-center justify-center rounded-full border border-[#C9D6CE] bg-white text-[#005B46] hover:bg-[#FCE9E8] hover:text-[#B42318] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58] [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/size:pointer-events-auto [@media(hover:hover)]:group-hover/size:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+        ))}
+        {availableSizes.length > 0 && (
+          <div className="shrink-0">
+            <DropdownMenu.Root modal={false}>
+              <DropdownMenu.Trigger
+                aria-label={variantName ? `Add size to ${variantName}` : "Add size"}
+                title="Add size"
+                className="flex size-7 items-center justify-center rounded-full border border-dashed border-[#008A58] text-[#00956D] hover:bg-[#F3FBF7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008A58] data-[state=open]:bg-[#F3FBF7]"
+              >
+                <Plus size={17} aria-hidden="true" />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="start"
+                  sideOffset={4}
+                  className={`${dropdownPanelClass} max-h-[min(16rem,var(--radix-dropdown-menu-content-available-height))] min-w-[5.5rem]`}
+                >
+                  {availableSizes.map((size) => (
+                    <DropdownMenu.Item
+                      key={size}
+                      onSelect={() => onAdd(size)}
+                      className={`${dropdownRowClass} ${dropdownDividerClass} outline-none data-[highlighted]:bg-[#F3FFF6]`}
+                    >
+                      {size || "One size"}
+                    </DropdownMenu.Item>
+                  ))}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </div>
+        )}
+      </div>
+      {pendingRemoval !== null && createPortal(
+        <ConfirmModal
+          mode="delete-size"
+          size={pendingRemoval}
+          variantName={variantName}
+          stock={Number(stock.get(pendingRemoval)) || 0}
+          onCancel={closeConfirmation}
+          onConfirm={() => {
+            closeConfirmation();
+            onRemove(pendingRemoval);
+          }}
+        />,
+        document.body,
+      )}
+    </>
+  );
+}
+
 function VariantRow({ variant, onChange, onRemove }: {
   variant: VariantFields;
   onChange: (change: Partial<VariantFields>) => void;
@@ -227,10 +361,9 @@ function VariantRow({ variant, onChange, onRemove }: {
 }) {
   const { name, image, price, sizes, stock } = variant;
   const variantLabel = name.trim() || "Variant";
-  const availableSizes = PRODUCT_SIZES.filter((size) => !sizes.includes(size));
   const totalStock = countStock(variant);
-  const [pendingRemoval, setPendingRemoval] = useState<ProductSize | "variant" | null>(null);
-  const closeConfirmation = useCallback(() => setPendingRemoval(null), []);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const closeConfirmation = useCallback(() => setConfirmRemoval(false), []);
 
   return (
     <tr>
@@ -239,6 +372,7 @@ function VariantRow({ variant, onChange, onRemove }: {
           kind="image"
           caption={`${variantLabel} image`}
           compact
+          required
           file={image}
           savedUrl={variant.savedImage?.url}
           hasSavedFile={Boolean(variant.savedImage)}
@@ -249,7 +383,7 @@ function VariantRow({ variant, onChange, onRemove }: {
         />
       </td>
       <td className="px-3 py-3">
-        <input aria-label="Variant name" type="text" value={name} placeholder="Variant name" onChange={(event) => onChange({ name: event.target.value })} className={variantInputClass} />
+        <input aria-label="Variant name" type="text" required value={name} placeholder="Variant name" onChange={(event) => onChange({ name: event.target.value })} className={variantInputClass} />
       </td>
       <td className="px-3 py-3">
         <div className="relative max-w-[144px]">
@@ -258,83 +392,30 @@ function VariantRow({ variant, onChange, onRemove }: {
         </div>
       </td>
       <td className="px-2 py-3">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3">
-          {stockSizes(variant).map((size) => (
-              <div key={size} className="group/size relative inline-flex h-9 max-w-full items-center gap-1 rounded-[5px] border border-[#C9D6CE] px-1.5">
-                <span className="shrink-0 rounded-[4px] bg-[#B8D6CE] px-1.5 py-0.5 font-bold text-[#084C3E]">{size || "One size"}</span>
-                <input
-                  aria-label={size ? `${variantLabel} size ${size} stock` : `${variantLabel} stock`}
-                  name="variantStock"
-                  type="number"
-                  min="0"
-                  step="1"
-                  required
-                  placeholder="0"
-                  value={stock.get(size) ?? ""}
-                  onChange={(event) => onChange({ stock: new Map(stock).set(size, event.target.value) })}
-                  className="h-5 w-10 shrink-0 rounded-[4px] border border-[#C9D6CE] bg-white px-1 text-center text-[#1E3A2C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58] [appearance:textfield] [&::-webkit-inner-spin-button]:hidden [&::-webkit-outer-spin-button]:hidden"
-                />
-                <span aria-hidden="true" className="text-[10px] text-[#677182]">pcs</span>
-                {size && (
-                  <button
-                    type="button"
-                    aria-label={`Remove size ${size} from ${variantLabel}`}
-                    onClick={() => setPendingRemoval(size)}
-                    className="absolute -right-1.5 -top-2.5 flex size-5 items-center justify-center rounded-full border border-[#C9D6CE] bg-white text-[#005B46] hover:bg-[#FCE9E8] hover:text-[#B42318] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58] [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/size:pointer-events-auto [@media(hover:hover)]:group-hover/size:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100"
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-          ))}
-          {availableSizes.length > 0 && (
-            <div className="shrink-0">
-              <DropdownMenu.Root modal={false}>
-                <DropdownMenu.Trigger
-                  aria-label={`Add size to ${variantLabel}`}
-                  title="Add size"
-                  className="flex size-7 items-center justify-center rounded-full border border-dashed border-[#008A58] text-[#00956D] hover:bg-[#F3FBF7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008A58] data-[state=open]:bg-[#F3FBF7]"
-                >
-                  <Plus size={17} aria-hidden="true" />
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    align="start"
-                    sideOffset={4}
-                    className={`${dropdownPanelClass} max-h-[min(16rem,var(--radix-dropdown-menu-content-available-height))] min-w-[5.5rem]`}
-                  >
-                    {availableSizes.map((size) => (
-                      <DropdownMenu.Item
-                        key={size}
-                        onSelect={() => onChange({ sizes: PRODUCT_SIZES.filter((option) => option === size || sizes.includes(option)) })}
-                        className={`${dropdownRowClass} ${dropdownDividerClass} outline-none data-[highlighted]:bg-[#F3FFF6]`}
-                      >
-                        {size}
-                      </DropdownMenu.Item>
-                    ))}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            </div>
-          )}
-        </div>
+        <SizeStockEditor
+          variantName={variantLabel}
+          sizes={stockSizes(variant)}
+          stock={stock}
+          onAdd={(size) => onChange({ sizes: PRODUCT_SIZES.filter((option) => option === size || sizes.includes(option)) })}
+          onRemove={(size) => onChange({ sizes: sizes.filter((option) => option !== size) })}
+          onStockChange={(size, value) => onChange({ stock: new Map(stock).set(size, value) })}
+        />
       </td>
       <td className="px-3 py-3 text-center tabular-nums text-[#005B46]">{totalStock}</td>
       <td className="px-3 py-3 text-center">
-        <button type="button" aria-label={name.trim() ? `Remove variant ${variantLabel}` : "Remove variant"} onClick={() => setPendingRemoval("variant")} className="inline-flex size-9 items-center justify-center rounded text-[#737973] hover:bg-[#F4F7F8] hover:text-[#B42318] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58]">
+        <button type="button" aria-label={name.trim() ? `Remove variant ${variantLabel}` : "Remove variant"} onClick={() => setConfirmRemoval(true)} className="inline-flex size-9 items-center justify-center rounded text-[#737973] hover:bg-[#F4F7F8] hover:text-[#B42318] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#008A58]">
           <Trash2 size={18} aria-hidden="true" />
         </button>
-        {pendingRemoval && createPortal(
+        {confirmRemoval && createPortal(
           <ConfirmModal
-            {...(pendingRemoval === "variant"
-              ? { mode: "delete-variant", sizes, stock: totalStock }
-              : { mode: "delete-size", size: pendingRemoval, stock: Number(stock.get(pendingRemoval)) || 0 })}
+            mode="delete-variant"
+            sizes={sizes}
+            stock={totalStock}
             variantName={variantLabel}
             onCancel={closeConfirmation}
             onConfirm={() => {
               closeConfirmation();
-              if (pendingRemoval === "variant") onRemove();
-              else onChange({ sizes: sizes.filter((size) => size !== pendingRemoval) });
+              onRemove();
             }}
           />,
           document.body,

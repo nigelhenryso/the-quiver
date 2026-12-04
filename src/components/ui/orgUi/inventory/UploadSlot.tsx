@@ -10,6 +10,7 @@ type UploadSlotProps = {
   required?: boolean;
   inlineCaption?: boolean;
   compact?: boolean;
+  fitImage?: boolean;
   file: File | null;
   savedUrl?: string | null;
   hasSavedFile?: boolean;
@@ -18,7 +19,7 @@ type UploadSlotProps = {
 };
 
 // one dotted upload box, shows a preview after a file is picked
-export default function UploadSlot({ kind, caption, required, inlineCaption, compact, file, savedUrl, hasSavedFile, onPick, onRemove }: UploadSlotProps) {
+export default function UploadSlot({ kind, caption, required, inlineCaption, compact, fitImage, file, savedUrl, hasSavedFile, onPick, onRemove }: UploadSlotProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const displayUrl = previewUrl ?? savedUrl;
@@ -41,7 +42,7 @@ export default function UploadSlot({ kind, caption, required, inlineCaption, com
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          aria-label={`Upload ${caption}${required && inlineCaption ? " (required)" : ""}`}
+          aria-label={`Upload ${caption}${required ? " (required)" : ""}`}
           className={`flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-[6px] border-2 border-dotted transition-colors hover:bg-[#F3FFF6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008A58] ${
             compact ? "border-[#25C494] bg-[#F3FBF6] text-[#008A58]" : inlineCaption ? (required ? "border-[#25C494] bg-[#F3FBF6]" : "border-[#CFDDEA] bg-[#F5F8FA]") : "border-[#2F8F6B] bg-white"
           }`}
@@ -49,7 +50,7 @@ export default function UploadSlot({ kind, caption, required, inlineCaption, com
           {displayUrl ? (
             kind === "image" ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={displayUrl} alt="" className="h-full w-full object-cover" />
+              <img src={displayUrl} alt="" className={`h-full w-full ${fitImage ? "object-contain" : "object-cover"}`} />
             ) : (
               <video src={displayUrl} muted className="h-full w-full object-cover" />
             )

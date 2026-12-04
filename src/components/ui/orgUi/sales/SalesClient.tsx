@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Upload } from "lucide-react";
-import { filterByRange, manilaDateKey, paidOrdersCsv, rangeBounds, summarizeSales, termOf } from "@/src/lib/sales";
+import { countsAsSale, filterByRange, manilaDateKey, paidOrdersCsv, rangeBounds, summarizeSales, termOf } from "@/src/lib/sales";
 import type { SalesOrder, SalesRange } from "@/src/types/Sales";
 import RangeFilter from "./RangeFilter";
 import TotalSalesCard from "./TotalSalesCard";
@@ -16,9 +16,9 @@ export default function SalesClient({ orders, nowIso }: { orders: SalesOrder[]; 
   const bounds = useMemo(() => rangeBounds(range, new Date(nowIso), custom), [range, custom, nowIso]);
   const inRange = useMemo(() => filterByRange(orders, bounds), [orders, bounds]);
 
-  // every metric on the page uses Claimed orders only
-  const claimed = useMemo(() => inRange.filter((o) => o.status === "Claimed"), [inRange]);
-  const summary = useMemo(() => summarizeSales(claimed), [claimed]);
+  // every metric on the page uses sales only: digital payments (any status) + physical payments once Claimed
+  const sales = useMemo(() => inRange.filter((o) => countsAsSale(o.status, o.paidDigitally)), [inRange]);
+  const summary = useMemo(() => summarizeSales(sales), [sales]);
 
   const rangeLabel =
     range === "Custom Range"
@@ -30,8 +30,8 @@ export default function SalesClient({ orders, nowIso }: { orders: SalesOrder[]; 
         : range;
 
   function exportCsv() {
-    // same orders the cards use: Claimed, inside the selected range
-    const csv = paidOrdersCsv(claimed);
+    // same orders the cards use, inside the selected range
+    const csv = paidOrdersCsv(sales);
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }); // BOM so Excel reads ₱/ñ
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

@@ -9,7 +9,6 @@ type OrderRow = {
   order_id: string;
   placed_at: string;
   status: OrgOrder["status"];
-  discount: number | null;
   maya_checkout_id: string | null;
   Student: { first_name: string; last_name: string; dlsu_email: string } | null;
   Payment: { amount: number; PaymentMode: { type: PaymentModeType } | null }[];
@@ -29,7 +28,7 @@ type OrderRow = {
 };
 
 const fields = `
-  order_id, placed_at, status, discount, maya_checkout_id,
+  order_id, placed_at, status, maya_checkout_id,
   Student!Order_student_id_fkey(first_name, last_name, dlsu_email),
   Payment(amount, PaymentMode(type)),
   OrderInventory!inner(order_inventory_id, quantity, total_cost,
@@ -37,23 +36,25 @@ const fields = `
       Product!inner(name, ProductImage(image_url, position)))))
 `;
 
-export async function getOrgOrders(supabase: SupabaseClient, organizationId: string): Promise<OrgOrder[]> {
+export async function getOrgOrders(supabase: SupabaseClient, organizationId: string, orderIds?: string[]): Promise<OrgOrder[]> {
+  if (orderIds?.length === 0) return [];
   const rows: OrderRow[] = [];
   const batchSize = 100;
   for (let offset = 0; ; offset += batchSize) {
-    const { data, error } = await supabase.from(ORDER_TABLE).select(fields)
+    const query = supabase.from(ORDER_TABLE).select(fields)
       .eq("OrderInventory.Inventory.ProductVariant.Product.organization_id", organizationId)
       .order("placed_at", { ascending: false })
       .order("order_id")
-      .range(offset, offset + batchSize - 1)
-      .overrideTypes<OrderRow[], { merge: false }>();
+      .range(offset, offset + batchSize - 1);
+    if (orderIds) query.in("order_id", orderIds);
+    const { data, error } = await query.overrideTypes<OrderRow[], { merge: false }>();
     if (error) throw error;
     rows.push(...data);
     if (data.length < batchSize) break;
   }
 
   const orders = rows.map((row): OrgOrder => {
-    const total = Math.max(0, row.OrderInventory.reduce((sum, line) => sum + Number(line.total_cost), 0) - Number(row.discount ?? 0));
+    const total = row.OrderInventory.reduce((sum, line) => sum + Number(line.total_cost), 0);
     const paidAmount = row.Payment.reduce((sum, payment) => sum + Math.round(Number(payment.amount) * 100), 0);
     return {
       id: row.order_id,

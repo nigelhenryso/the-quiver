@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isPreOrderOpen, type PreOrderSelection } from "@/src/lib/preOrders";
 import {
   ORDER_CART_TABLE,
   ORDER_TABLE,
   ORGANIZATION_TABLE,
+  PRODUCT_VARIANT_TABLE,
   STUDENT_TABLE,
 } from "@/src/lib/supabase/tables";
 import type { OrderStatus, ProductSize } from "@/src/types/enums";
@@ -53,6 +55,14 @@ type VariantRow = {
   price_override: number | string | null;
   image_url: string | null;
   Product: ProductRow | null; // null when Product RLS hides it (delisted / members-only)
+};
+
+type PreOrderVariant = Omit<VariantRow, "Product"> & {
+  Product: ProductRow & {
+    preorder_start_date: string | null;
+    preorder_end_date: string | null;
+    Organization: OrgRow | null;
+  };
 };
 
 type CartRow = {
@@ -201,11 +211,10 @@ export async function getCheckout(
   if (carts.length !== 1 || !carts[0].Organization) return null;
   const cart = carts[0];
 
-  const { data: student } = await supabase.from(STUDENT_TABLE)
-    .select("first_name, last_name, contact_no").eq("student_id", studentId)
-    .maybeSingle<{ first_name: string | null; last_name: string | null; contact_no: string | null }>();
-
-  const resolve = await resolveProductMedia(supabase, cartImageRefs(carts));
+  const [student, resolve] = await Promise.all([
+    getCheckoutStudent(supabase, studentId),
+    resolveProductMedia(supabase, cartImageRefs(carts)),
+  ]);
 
   const pickupContact = toPickupContact(cart.Organization!);
 
@@ -215,11 +224,63 @@ export async function getCheckout(
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((item) => toCartLine(item, resolve)),
     selectedIds: cart.OrderCartItem.filter((item) => wanted.has(item.cart_item_id)).map((item) => item.cart_item_id),
-    student: {
-      name: [student?.first_name, student?.last_name].filter(Boolean).join(" ") || "Student",
-      contactNo: student?.contact_no ?? null,
-    },
+    student,
     pickupContact,
+  };
+}
+
+async function getCheckoutStudent(supabase: SupabaseClient, studentId: string): Promise<CheckoutData["student"]> {
+  const { data } = await supabase.from(STUDENT_TABLE)
+    .select("first_name, last_name, dlsu_email, personal_email, contact_no").eq("student_id", studentId)
+    .maybeSingle<{ first_name: string | null; last_name: string | null; dlsu_email: string | null; personal_email: string | null; contact_no: string | null }>();
+
+  return {
+    name: [data?.first_name, data?.last_name].filter(Boolean).join(" ") || "Student",
+    dlsuEmail: data?.dlsu_email ?? null,
+    personalEmail: data?.personal_email ?? null,
+    contactNo: data?.contact_no ?? null,
+  };
+}
+
+export async function getPreOrderCheckout(
+  supabase: SupabaseClient,
+  studentId: string,
+  selection: PreOrderSelection,
+): Promise<CheckoutData | null> {
+  const { data: variant, error } = await supabase.from(PRODUCT_VARIANT_TABLE)
+    .select(`name, size, price_override, image_url,
+      Product!inner(${PRODUCT_FIELDS}, preorder_start_date, preorder_end_date, Organization(${ORG_FIELDS}))`)
+    .eq("variant_id", selection.variant)
+    .eq("product_id", selection.preorder)
+    .eq("Product.is_active", true)
+    .maybeSingle<PreOrderVariant>();
+  if (error) throw new Error("Couldn't load this pre-order.", { cause: error });
+  if (!variant?.Product.Organization || !isPreOrderOpen(variant.Product)) return null;
+
+  const product = variant.Product;
+  const org = variant.Product.Organization;
+  const unitPrice = Number(variant.price_override ?? product.price);
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) return null;
+  const cover = coverImage(product);
+  const [student, resolve] = await Promise.all([
+    getCheckoutStudent(supabase, studentId),
+    resolveProductMedia(supabase, [variant.image_url, cover, org.OrganizationImage[0]?.image_url ?? null]),
+  ]);
+  return {
+    organization: toOrg(org, resolve),
+    lines: [{
+      cartItemId: selection.variant,
+      productName: product.name,
+      variant: variantText(variant),
+      imageUrl: resolve(variant.image_url) ?? resolve(cover),
+      unitPrice,
+      quantity: selection.quantity,
+      stock: null,
+      available: true,
+    }],
+    selectedIds: [selection.variant],
+    student,
+    pickupContact: toPickupContact(org),
   };
 }
 
@@ -237,7 +298,6 @@ type OrderRow = {
     total_cost: number | string;
     Inventory: { ProductVariant: VariantRow | null } | null;
   }[];
-  discount: number | string | null;
   maya_checkout_id: string | null;
   Payment: {
     payment_id: string;
@@ -247,16 +307,16 @@ type OrderRow = {
     receipt_number: string | null;
     PaymentMode: { name: string } | null;
   }[];
-  // One-to-one (unique order_id) → PostgREST may embed an object instead of an array.
-  Rating: { rating: number }[] | { rating: number } | null;
+  /** One rating per product in the order. */
+  Rating: { product_id: string; rating: number }[] | null;
 };
 
 // Product details for each line come from get_student_order_lines (see withOrderedProducts), not from this embed:
 // Product RLS hides members-only / unpublished products, but a student can always see what they ordered.
-const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, pickup_venues, discount, maya_checkout_id,
+const ORDER_SELECT = `order_id, status, placed_at, claimed_at, pickup_deadline, pickup_location, pickup_venues, maya_checkout_id,
   OrderInventory (order_inventory_id, quantity, total_cost),
   Payment (payment_id, amount, made_at, reference, receipt_number, PaymentMode (name)),
-  Rating (rating)`;
+  Rating (product_id, rating)`;
 
 /** An order as ORDER_SELECT returns it: lines without product details yet. */
 type BareOrderRow = Omit<OrderRow, "OrderInventory"> & {
@@ -328,12 +388,12 @@ function orderImageRefs(rows: OrderRow[]) {
 function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
   const products = row.OrderInventory.map((line) => line.Inventory?.ProductVariant?.Product).filter(Boolean) as ProductRow[];
   const orgRow = products.find((product) => product.Organization)?.Organization ?? null;
-  const rating = Array.isArray(row.Rating) ? row.Rating[0] : row.Rating;
   const lines = [...row.OrderInventory]
     .sort((a, b) => a.order_inventory_id.localeCompare(b.order_inventory_id))
     .map((line) => {
       const variant = line.Inventory?.ProductVariant ?? null;
       return {
+        productId: variant?.Product?.product_id ?? null,
         productName: variant?.Product?.name ?? "Unavailable product",
         variant: variant ? variantText(variant) : "",
         imageUrl: resolve(variant?.image_url ?? null) ?? resolve(coverImage(variant?.Product)),
@@ -343,6 +403,8 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
       };
     });
   const payment = row.Payment[0];
+  const ratings: Record<string, number> = Object.fromEntries((row.Rating ?? []).map((r) => [r.product_id, r.rating]));
+  const orderProducts = [...new Set(lines.flatMap((line) => line.productId ? [line.productId] : []))];
   return {
     id: row.order_id,
     reference: orderReference(row.order_id),
@@ -357,8 +419,10 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
     totalItems: lines.reduce((sum, line) => sum + line.quantity, 0),
     totalCost: lines.reduce((sum, line) => sum + line.totalCost, 0),
     paid: row.Payment.length > 0,
-    rating: rating?.rating ?? null,
-    discount: Number(row.discount ?? 0),
+    ratings,
+    rating: orderProducts.length > 0 && orderProducts.every((id) => id in ratings)
+      ? orderProducts.reduce((sum, id) => sum + ratings[id], 0) / orderProducts.length
+      : null,
     paymentChoice: row.maya_checkout_id ? "online" : "ftf",
     payment: payment
       ? {
@@ -373,12 +437,14 @@ function toOrder(row: OrderRow, resolve: Resolve): StudentOrder {
   };
 }
 
-/** All of a student's orders, newest first. */
-export async function getStudentOrders(supabase: SupabaseClient, studentId: string): Promise<StudentOrder[]> {
-  const { data, error } = await supabase.from(ORDER_TABLE).select(ORDER_SELECT)
+/** A student's orders, newest first. Optionally limit the query to specific orders. */
+export async function getStudentOrders(supabase: SupabaseClient, studentId: string, orderIds?: string[]): Promise<StudentOrder[]> {
+  if (orderIds?.length === 0) return [];
+  const query = supabase.from(ORDER_TABLE).select(ORDER_SELECT)
     .eq("student_id", studentId)
-    .order("placed_at", { ascending: false })
-    .overrideTypes<BareOrderRow[], { merge: false }>();
+    .order("placed_at", { ascending: false });
+  if (orderIds) query.in("order_id", orderIds);
+  const { data, error } = await query.overrideTypes<BareOrderRow[], { merge: false }>();
   if (error) throw new Error(`Failed to load orders: ${error.message}`, { cause: error });
   const orders = await withOrderedProducts(supabase, data);
   const resolve = await resolveProductMedia(supabase, orderImageRefs(orders));

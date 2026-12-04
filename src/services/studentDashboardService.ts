@@ -6,8 +6,9 @@ import type { Product } from "@/src/types/Product";
 import type { ProductImage } from "@/src/types/ProductImage";
 import type { ProductVariant } from "@/src/types/ProductVariant";
 import type { HomeOrgProducts } from "@/src/types/StudentDashboard";
-import { isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
+import { hasPreOrderEnded, isCatalogPreOrder, isPreOrderOpen, manilaToday } from "@/src/lib/preOrders";
 import { resolveProductMedia } from "./productMedia";
+import { getProductRatingSummaries } from "./productRatingService";
 
 const ORGANIZATION_LIMIT = 3;
 const PRODUCTS_PER_ORGANIZATION = 20;
@@ -32,8 +33,9 @@ export async function getYourOrgProducts(
   supabase: SupabaseClient,
   studentId: string,
 ): Promise<HomeOrgProducts[]> {
-  const organizations = await getOrganizationProducts(supabase, { kind: "joined", studentId });
-  return toOrgProductRows(supabase, organizations);
+  const today = manilaToday();
+  const organizations = await getOrganizationProducts(supabase, { kind: "joined", studentId }, today);
+  return toOrgProductRows(supabase, organizations, today);
 }
 
 /** Pre-order products from up to three organizations, with joined organizations first. */
@@ -41,23 +43,24 @@ export async function getPreOrderProducts(
   supabase: SupabaseClient,
   studentId: string,
 ): Promise<HomeOrgProducts[]> {
+  const today = manilaToday();
   const joined = await getOrganizationProducts(supabase, {
     kind: "preOrders",
     studentId,
     membership: "joined",
     limit: ORGANIZATION_LIMIT,
-  });
+  }, today);
   const remaining = ORGANIZATION_LIMIT - joined.length;
-  if (remaining === 0) return toOrgProductRows(supabase, joined);
+  if (remaining === 0) return toOrgProductRows(supabase, joined, today);
 
   const others = await getOrganizationProducts(supabase, {
     kind: "preOrders",
     studentId,
     membership: "other",
     limit: remaining,
-  });
+  }, today);
   const joinedIds = new Set(joined.map((org) => org.organization_id));
-  return toOrgProductRows(supabase, [...joined, ...others.filter((org) => !joinedIds.has(org.organization_id))]);
+  return toOrgProductRows(supabase, [...joined, ...others.filter((org) => !joinedIds.has(org.organization_id))], today);
 }
 
 /** Published, non-exclusive products from up to three organizations the student hasn't joined. */
@@ -65,13 +68,15 @@ export async function getExploreProducts(
   supabase: SupabaseClient,
   studentId: string,
 ): Promise<HomeOrgProducts[]> {
-  const organizations = await getOrganizationProducts(supabase, { kind: "explore", studentId });
-  return toOrgProductRows(supabase, organizations);
+  const today = manilaToday();
+  const organizations = await getOrganizationProducts(supabase, { kind: "explore", studentId }, today);
+  return toOrgProductRows(supabase, organizations, today);
 }
 
 async function getOrganizationProducts(
   supabase: SupabaseClient,
   scope: CatalogScope,
+  today: string,
 ): Promise<OrganizationRow[]> {
   const onlyJoined = scope.kind === "joined" || (scope.kind === "preOrders" && scope.membership === "joined");
   const productRelation = scope.kind === "joined" ? "Product" : "Product!inner";
@@ -93,7 +98,7 @@ async function getOrganizationProducts(
     `)
     .eq("Product.is_active", true)
     // Pre-orders stay hidden until their start date (Manila).
-    .or(`preorder_start_date.is.null,preorder_start_date.lte.${manilaToday()}`, { referencedTable: "Product" })
+    .or(`preorder_start_date.is.null,preorder_start_date.lte.${today}`, { referencedTable: "Product" })
     .eq(`${STUDENT_AFFILIATION_TABLE}.student_id`, scope.studentId)
     .order("name")
     .order("organization_id")
@@ -112,7 +117,10 @@ async function getOrganizationProducts(
 
   if (!onlyJoined) query.is(STUDENT_AFFILIATION_TABLE, null);
   if (scope.kind === "preOrders") {
-    query.eq("Product.has_catalog_preorder", true).limit(scope.limit);
+    query
+      .or("has_catalog_preorder.eq.true,preorder_start_date.not.is.null", { referencedTable: "Product" })
+      .or(`preorder_end_date.is.null,preorder_end_date.gte.${today}`, { referencedTable: "Product" })
+      .limit(scope.limit);
   }
   if (scope.kind === "explore") {
     query.eq("Product.is_for_members_only", false).limit(ORGANIZATION_LIMIT);
@@ -133,27 +141,37 @@ function productImageReferences(product: ProductRow) {
 async function toOrgProductRows(
   supabase: SupabaseClient,
   organizations: OrganizationRow[],
+  today: string,
 ): Promise<HomeOrgProducts[]> {
-  const resolveImage = await resolveProductMedia(
-    supabase,
-    organizations.flatMap(({ Product }) => Product.flatMap(productImageReferences)),
-  );
+  const [resolveImage, ratings] = await Promise.all([
+    resolveProductMedia(
+      supabase,
+      organizations.flatMap(({ Product }) => Product.flatMap(productImageReferences)),
+    ),
+    getProductRatingSummaries(
+      supabase,
+      organizations.flatMap(({ Product }) => Product.map((product) => product.product_id)),
+    ),
+  ]);
 
-  const today = manilaToday();
   return organizations.map((org) => ({
     id: org.organization_id,
     orgName: org.name,
     orgImageUrl: org.OrganizationImage[0]?.image_url,
     products: org.Product.map((product) => {
       const [cover, variant] = productImageReferences(product);
+      const rating = ratings.get(product.product_id);
       return {
         id: product.product_id,
         productName: product.name,
         orgName: org.acronym || org.name,
         price: Number(product.price),
+        rating: rating?.averageRating ?? null,
+        reviewCount: rating?.reviewCount ?? 0,
         imgDir: resolveImage(cover) ?? resolveImage(variant),
-        isPreOrder: product.has_catalog_preorder,
+        isPreOrder: isCatalogPreOrder(product, today),
         isPreOrderOpen: isPreOrderOpen(product, today),
+        isPreOrderClosed: product.has_catalog_preorder && hasPreOrderEnded(product, today),
       };
     }),
   }));

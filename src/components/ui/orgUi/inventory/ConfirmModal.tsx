@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef } from "react";
 import { AlertTriangle, Info, Trash2, Upload, X } from "lucide-react";
 import { calSans, lato } from "@/src/styles/fonts";
-import { getStockStatus } from "@/src/lib/inventory";
 import type { InventoryProduct } from "@/src/types/Inventory";
 
 export type ModalMode = "publish" | "unpublish" | "delete";
@@ -14,8 +13,8 @@ type ConfirmModalProps = {
   saving?: boolean;
   error?: string;
 } & (
-  | { mode: ModalMode; items: InventoryProduct[] }
-  | { mode: "delete-size"; size: string; variantName: string; stock: number }
+  | { mode: ModalMode; items: Pick<InventoryProduct, "id" | "productId" | "name" | "stock">[] }
+  | { mode: "delete-size"; size: string; variantName?: string; stock: number }
   | { mode: "delete-variant"; variantName: string; sizes: readonly string[]; stock: number }
 );
 
@@ -33,7 +32,7 @@ export default function ConfirmModal(props: ConfirmModalProps) {
   const isDestructive = isDelete || Boolean(draftRemoval);
   const action = isUnpublish ? "Unpublish" : isDestructive ? "Delete" : "Publish";
   const items = props.mode === "delete-size"
-    ? [{ id: props.size, name: `Size ${props.size}`, detail: props.variantName, stock: props.stock }]
+    ? [{ id: props.size, name: props.size ? `Size ${props.size}` : "One size", detail: props.variantName ?? "Product", stock: props.stock }]
     : props.mode === "delete-variant"
       ? [{ id: props.variantName, name: props.variantName, detail: props.sizes.join(", ") || "One size", stock: props.stock }]
       : props.items.map((product) => ({
@@ -110,7 +109,7 @@ export default function ConfirmModal(props: ConfirmModalProps) {
             {mode === "delete-variant"
               ? "This removes the variant, all its sizes, and their stock allotments when you save the product."
               : mode === "delete-size"
-              ? "This removes the size and its stock allotment from the variant when you save the product."
+              ? "This removes the size and its stock allotment when you save the product."
               : isDelete
               ? "This permanently removes the product, its image links, variants, inventory, and cart entries."
               : isUnpublish
@@ -141,7 +140,7 @@ export default function ConfirmModal(props: ConfirmModalProps) {
                   </p>
                 </div>
                 <span
-                  className={`${lato.className} min-w-[74px] shrink-0 rounded-[8px] border px-3 py-1 text-center text-[13px] font-bold sm:min-w-[78px] ${chipColors[getStockStatus(p.stock)]}`}
+                  className={`${lato.className} min-w-[74px] shrink-0 rounded-[8px] border px-3 py-1 text-center text-[13px] font-bold sm:min-w-[78px] ${p.stock > 0 ? chipColors.in : chipColors.out}`}
                 >
                   Stock: {p.stock}
                 </span>

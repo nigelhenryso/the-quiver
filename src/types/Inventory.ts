@@ -27,8 +27,16 @@ export type InventoryProduct = {
   price: number;
   stock: number;
   sales: number;
-  isActive: boolean;
+  status: ListingStatus;
+  baseStockVariants: Pick<InventoryVariant, "id" | "sku" | "stock">[];
   variants: InventoryVariant[];
 };
 
-export type StockStatus = "in" | "out";
+export type InventoryStockMode = "set" | "update";
+export type InventoryStockChange = {
+  product_id: string;
+  variants: { variant_id: string; quantity: number }[];
+};
+
+export type StockStatus = "in" | "out" | "preorder";
+export type ListingStatus = "preorder" | "unstocked" | "live" | "unpublished";

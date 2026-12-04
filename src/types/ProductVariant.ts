@@ -1,7 +1,6 @@
 import type { ProductSize } from "./enums";
 
-// one sellable version of a product (ex: Shirt / Blue / M). A product with no variants has a single
-// "Default" variant with no size.
+// A sellable combination, such as Shirt / Blue / M or Shirt / M with the "Default" name.
 export const DEFAULT_VARIANT_NAME = "Default";
 
 export type ProductVariant = {

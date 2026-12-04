@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from './Button';
-import { DoorOpen, Loader2, Settings } from 'lucide-react';
+import { DoorOpen, Loader2, Settings, UserRound } from 'lucide-react';
 import { QuiverLogo, ShoppingCartLogo, UserLogo, MarketLogo } from './logos';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -13,7 +13,9 @@ import { supabase } from '@/src/lib/supabase/client';
 import { signOut } from '@/src/services/authService';
 import { getAccountType } from '@/src/services/accountService';
 import { HOME_ROUTE } from '@/src/lib/routes';
+import { queueSuccessToast, showToast } from '@/src/lib/toast';
 import StudentSearch from './studentUi/StudentSearch';
+import NotificationMenu from './NotificationMenu';
 
 type AuthModal = 'login' | 'signup' | 'profile' | null;
 
@@ -81,6 +83,7 @@ export const Header = ({
 
     if (error) {
       setAuthError(AUTH_ERRORS[error] ?? AUTH_ERRORS.failed);
+      showToast('error', AUTH_ERRORS[error] ?? AUTH_ERRORS.failed);
       setActiveModal('signup');
     } else {
       setActiveModal('profile');
@@ -222,7 +225,9 @@ export const Header = ({
       className={`flex w-full items-center justify-between bg-[#008A58] shadow-[0px_4px_8.8px_rgba(0,0,0,0.4)] ${
         loggedIn && student
           ? 'flex-wrap gap-x-4 gap-y-3 px-4 py-3 md:h-[59px] md:flex-nowrap md:px-6 md:py-0 lg:grid lg:grid-cols-[minmax(max-content,20.55fr)_minmax(max-content,35.9fr)_minmax(0,29fr)_minmax(max-content,14.55fr)] lg:gap-0 lg:px-[1.65%]'
-          : 'h-[59px]'
+          : loggedIn
+            ? 'grid h-24 grid-cols-[minmax(0,1fr)_auto] grid-rows-2 gap-x-3 px-4 lg:h-[59px] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:grid-rows-1 lg:px-[45px]'
+            : 'h-[59px]'
       }`}
     >
         {loggedIn ? (
@@ -279,7 +284,8 @@ export const Header = ({
                   />
                 </div>
                 <StudentSearch />
-                <div className="flex h-9 shrink-0 items-center justify-evenly gap-5 border-l border-[#00B775] pl-5 lg:h-[70%] lg:w-full lg:gap-0 lg:pl-0"> {/* NAV OPTIONS: divider right after the search bar, cart + account spread evenly across the rest */}
+                <div className="flex h-9 shrink-0 items-center justify-evenly gap-3 border-l border-[#00B775] pl-3 md:gap-4 md:pl-4 lg:h-[70%] lg:w-full lg:gap-0 lg:pl-0">
+                  <NotificationMenu student />
                   <div ref={cartMenuRef} className="relative">
                     <button
                       type="button"
@@ -295,7 +301,7 @@ export const Header = ({
                       </span>
                     </button>
                   </div>
-                  <div ref={userMenuRef} className="relative">
+                  <div ref={userMenuRef} className="relative ml-1 sm:ml-2">
                     <Button
                       primary
                       size="small"
@@ -311,6 +317,19 @@ export const Header = ({
                         role="menu"
                         className={USER_MENU_CLASS}
                       >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsUserMenuOpen(false);
+                            router.push('/studentProfile');
+                          }}
+                          className={`${USER_MENU_ITEM_CLASS} text-[#145B46] hover:bg-[#E6FAF2] focus-visible:bg-[#E6FAF2]`}
+                        >
+                          <UserRound aria-hidden="true" size={15} strokeWidth={2.25} />
+                          Profile
+                        </button>
+                        <div role="separator" className="mx-2 my-1 h-px bg-[#E2E8F0]" />
                         <button
                           type="button"
                           role="menuitem"
@@ -330,7 +349,7 @@ export const Header = ({
           </>
           ) : 
               <>
-                <div className="mx-[45px] flex flex-row items-center justify-between gap-1">
+                <div className="col-start-1 row-start-1 flex items-center gap-1 whitespace-nowrap">
                   <QuiverLogo />
                   <div className = "flex flex-row items-center">
                     <h1 className={`font-heading flex items-center text-[21.6867px] leading-[30px] font-normal text-white`}>
@@ -342,7 +361,7 @@ export const Header = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-[60px]"> {/* NAV OPTIONS */}
+                <nav aria-label="Organization navigation" className="col-span-2 row-start-2 flex min-w-0 items-center justify-self-center gap-[clamp(0.5rem,3vw,1.5rem)] lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:gap-[60px]">
                   <Button
                     size="small"
                     type='nav'
@@ -382,11 +401,12 @@ export const Header = ({
                     label="Inventory"
                     fontSize={15}
                   />
-                </div>
-                
-                <div className="mx-[45px] flex items-center gap-[30px]"> {/* NAV OPTIONS */}
+                </nav>
+
+                <div className="col-start-2 row-start-1 flex items-center justify-self-end gap-2 lg:col-start-3 lg:gap-5">
                   <div className="h-9 w-px self-stretch bg-[#00B775]"></div>
-                  <div ref={userMenuRef} className="relative">
+                  <NotificationMenu student={false} />
+                  <div ref={userMenuRef} className="relative ml-1 sm:ml-2">
                     <Button
                       primary
                       size="small"
@@ -512,7 +532,9 @@ export const Header = ({
         } else {
           setRedirecting(true);
           openModal(null);
-          window.location.replace(HOME_ROUTE[account]); // full load: fresh server render with the new session
+          const home = HOME_ROUTE[account];
+          queueSuccessToast(home, 'You’re signed in.');
+          window.location.replace(home); // full load: fresh server render with the new session
         }
       }}
     />
