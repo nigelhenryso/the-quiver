@@ -27,6 +27,9 @@ export const claimedLabel = (order: Pick<StudentOrder, "claimedAt">) =>
 export const totalLabel = (order: Pick<StudentOrder, "totalItems" | "totalCost">) =>
   `Total ${order.totalItems} Item${order.totalItems === 1 ? "" : "s"}: ${formatPeso(order.totalCost, true)}`;
 
+/** 4 → "4", 4.5 → "4.5" (an order's rating is the average of its products' ratings). */
+const formatStars = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+
 function pickupNote(order: StudentOrder) {
   if (!order.pickupDeadline) return null;
   const where = order.pickupLocation ? ` at ${order.pickupLocation}` : "";
@@ -62,7 +65,12 @@ export default function OrderCard({ order, showStatus, onOpen }: { order: Studen
 
       <div className="ml-6 min-w-0 flex-1 self-start pt-[6.5px] font-body lg:ml-[30px]">
         <div className="flex flex-wrap items-center gap-x-[13px] gap-y-1">
-          <p className="font-heading text-[13px] text-[#2F4531] lg:text-[16px]">{first?.productName ?? "Order"}</p>
+          <p className="font-heading text-[13px] text-[#2F4531] lg:text-[16px]">
+            {first?.productName ?? "Order"}
+            {rest.length > 0 && (
+              <span className="ml-1.5 text-[#87A289]" aria-label={`and ${rest.length} more item${rest.length === 1 ? "" : "s"}`}>+ {rest.length}</span>
+            )}
+          </p>
           {showStatus && (
             <span className="min-w-[78px] rounded-[2.5px] border border-[#A7DCC0] bg-[#E3F6EC] px-2 py-[1px] text-center text-[12px] font-bold text-[#065F46]">
               {STATUS_LABEL[order.status]}
@@ -71,9 +79,6 @@ export default function OrderCard({ order, showStatus, onOpen }: { order: Studen
         </div>
         <p className="mt-[3.5px] text-[12px] text-[#2F4531]">{order.organization?.name ?? ""}</p>
         {first?.variant && <p className="mt-[3.5px] text-[12px] text-[#87A289]">Variant: {first.variant}</p>}
-        {rest.length > 0 && (
-          <p className="mt-[3.5px] text-[12px] text-[#87A289]">+ {rest.length} more item{rest.length === 1 ? "" : "s"}</p>
-        )}
         <p className="mt-[3.5px] text-[12px] text-[#87A289]">Order Reference ID# {order.reference}</p>
         {note && <p className="mt-[3.5px] text-[12px] text-[#87A289]">{note}</p>}
       </div>
@@ -81,9 +86,9 @@ export default function OrderCard({ order, showStatus, onOpen }: { order: Studen
       <div className="ml-4 flex shrink-0 flex-col items-end text-right font-body">
         {order.claimedAt && <p className="mb-[6.5px] text-[12px] text-[#2F4531] lg:text-[14px]">{claimedLabel(order)}</p>}
         <p className="font-heading text-[12px] text-[#199E72] lg:text-[15px]">{totalLabel(order)}</p>
-        {order.status === "Claimed" && (order.rating ? (
-          <p className="mt-[9.5px] flex items-center gap-1 text-[12px] font-bold text-[#199E72]" aria-label={`You rated this ${order.rating} out of 5`}>
-            <Star aria-hidden="true" size={10} className="fill-[#199E72] text-[#199E72]" /> Rated {order.rating}/5
+        {order.status === "Claimed" && (order.rating !== null ? (
+          <p className="mt-[9.5px] flex items-center gap-1 text-[12px] font-bold text-[#199E72]" aria-label={`You rated this ${formatStars(order.rating)} out of 5`}>
+            <Star aria-hidden="true" size={10} className="fill-[#199E72] text-[#199E72]" /> Rated {formatStars(order.rating)}/5
           </p>
         ) : (
           <Link

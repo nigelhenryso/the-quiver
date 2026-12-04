@@ -1,14 +1,17 @@
 /**
  * ============================================================================================
- *  LAYER:  BACKEND        (sheet "02 - Login", rows LOGIN-16, 17, 18, 19)
+ *  LAYER:  BACKEND        (sheet "02 - Login", rows LOGIN-16, 17, 18, 19 and the Google half of 22)
  *  TOOL:   Jest, Node environment  (NOT Postman, see the note below)
+ *  NEEDS NO .env / accounts (Supabase and the cookie store are faked; the emails are fixtures).
  * ============================================================================================
  *
- *  WHY THESE FOUR ROWS ARE NOT IN THE POSTMAN COLLECTION
+ *  WHY THESE ROWS ARE NOT IN THE POSTMAN COLLECTION
  *  The route GET /auth/callback only does its work when it receives a one-time code that GOOGLE
  *  issues after a real Google login. Postman cannot log in to Google, so it cannot produce that
  *  code. The sheet already planned these rows as "Jest (Node env) with a mocked session".
  *  The REAL route code (src/app/auth/callback/route.ts) runs here; only Supabase is faked.
+ *  This is the only test file that has to import source code, because the handler IS the thing
+ *  under test. Only its public behaviour (redirect target, sign-out) is checked.
  *  (The Postman collection next to this file covers every other BACKEND row.)
  *
  *  Order of the test cases in this file (ascending, same as the sheet):
@@ -16,6 +19,7 @@
  *    LOGIN-17  (TENTATIVE) Google callback: account WITHOUT a profile
  *    LOGIN-18  Google callback: organization account
  *    LOGIN-19  Google callback: non-DLSU Google account (+ edge cases of the same route)
+ *    LOGIN-22  Google callback for an email/password account  -> SKIPPED (feature not built yet)
  *
  * @jest-environment node
  */
@@ -43,6 +47,8 @@ type CallbackSetup = {
   account?: AccountType;
   /** Simulates Supabase refusing the one-time code. */
   exchangeFails?: boolean;
+  /** Sign-up methods of the returning user (Supabase puts them in app_metadata.providers). */
+  providers?: string[];
 };
 
 /** Calls the REAL route handler with fake Supabase pieces and returns where it redirects to. */
@@ -60,7 +66,16 @@ async function runCallback(query: string, setup: CallbackSetup = {}) {
       exchangeCodeForSession: jest.fn().mockResolvedValue(
         setup.exchangeFails
           ? { data: { user: null }, error: { message: 'bad code' } }
-          : { data: { user: { id: 'user-1', email: setup.email ?? DLSU_STUDENT_EMAIL } }, error: null }
+          : {
+              data: {
+                user: {
+                  id: 'user-1',
+                  email: setup.email ?? DLSU_STUDENT_EMAIL,
+                  app_metadata: { providers: setup.providers ?? ['google'] },
+                },
+              },
+              error: null,
+            }
       ),
       signOut: jest.fn(),
     },
@@ -160,5 +175,27 @@ describe('LOGIN-19 [BACKEND] Google callback: non-DLSU Google account', () => {
     const result = await runCallback('?code=abc', { exchangeFails: true });
 
     expect(result.location).toBe(`${ORIGIN}/?auth_error=failed`);
+  });
+});
+
+// ===========================================================================================
+//  LOGIN-22  (Google half; the credential half is in the Postman collection)
+// ===========================================================================================
+// SKIPPED ON PURPOSE (describe.skip): the route never looks at how the account was created. A user who
+// signed up with email/password and then picks the same Google email is simply sent to /landing (Supabase
+// links the identities), so the sheet's "rejected with a message about the sign-up method" does not happen
+// yet. Change describe.skip to describe when the feature is built. The seed it needs (User A registered
+// with email/password) is only mocked here, so no real account is required.
+describe.skip('LOGIN-22 [BACKEND] Google callback for an email/password account', () => {
+  it('is rejected: signed out and sent back to "/" with an auth_error', async () => {
+    const result = await runCallback('?code=abc', {
+      intent: 'login',
+      account: 'student',
+      providers: ['email'],
+    });
+
+    expect(result.supabase.auth.signOut).toHaveBeenCalled();
+    expect(result.location).toContain('auth_error=');
+    expect(result.location).not.toBe(`${ORIGIN}/landing`);
   });
 });

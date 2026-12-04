@@ -1,4 +1,16 @@
 /**
+ * ============================================================================================
+ *  WHERE TO PUT YOUR OWN SAMPLE VALUES (Jest tests)
+ *  The Jest tests never log in and never touch a real database, so NO seed data and NO real
+ *  accounts are needed. The sample values they type into the forms are the constants below:
+ *    SAMPLE_ORG_EMAIL / SAMPLE_ORG_PASSWORD   an organization login typed into the Log In form (VAL-INP-09, 115)
+ *    VALID_DLSU_EMAIL                          a sign-up e-mail in the first_last@dlsu.edu.ph format
+ *    VALID_SIGNUP_PASSWORD                     a password that satisfies every rule
+ *    VALID_PROFILE                             a complete, valid "Complete your Profile" form
+ *  Change them here if you want other sample values; nothing else needs to change.
+ *  (The files in test-media/ are not used by the Jest tests: the uploaded files are made in memory.)
+ * ============================================================================================
+ *
  * Small helpers shared by the FRONTEND tests of sheet "00 - Global Form Input Validation".
  * This file has no tests of its own (Jest only runs files ending in .test.ts / .test.tsx).
  *
@@ -18,6 +30,8 @@ export const CONTACT_NUMBER = '09XXXXXXXXX';
 export const PERSONAL_EMAIL = 'you@example.com';
 
 // ---------- valid values that satisfy every rule of the sheet ---------------------------------------
+export const SAMPLE_ORG_EMAIL = 'dss@dlsu.edu.ph'; // <- an organization e-mail (the DSS account)
+export const SAMPLE_ORG_PASSWORD = 'organization'; // <- its password (only typed into a faked form)
 export const VALID_DLSU_EMAIL = 'martina_raymundo@dlsu.edu.ph';
 export const VALID_SIGNUP_PASSWORD = 'Quiver1!';
 export const VALID_PROFILE = {

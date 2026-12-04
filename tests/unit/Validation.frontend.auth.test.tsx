@@ -42,8 +42,9 @@
  *     (and stops at 8 digits) while typing, so "abc" leaves the contact number empty.
  *   - VAL-INP-117: aria-invalid exists in Security Settings and the Organization Profile form, but
  *     not in the Sign Up / Log In / Complete your Profile modals (only role="alert").
- *   - Seed data: nothing here needs it (Supabase is faked). org1@dlsu.edu.ph is only typed in as a
- *     value for VAL-INP-09.
+ *   - Seed data / real accounts: nothing here needs them (Supabase is faked). The sample values are in
+ *     tests/helpers/validationMocks.ts (SAMPLE_ORG_EMAIL = dss@dlsu.edu.ph is only typed in as a
+ *     value for VAL-INP-09).
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -62,6 +63,8 @@ import {
   PERSONAL_EMAIL,
   SIGNUP_CONFIRM,
   SIGNUP_EMAIL,
+  SAMPLE_ORG_EMAIL,
+  SAMPLE_ORG_PASSWORD,
   SIGNUP_PASSWORD,
   VALID_DLSU_EMAIL,
   VALID_PROFILE,
@@ -159,8 +162,8 @@ async function expectSignUpBlocked(message: RegExp) {
 async function submitLogin(v: { email?: string; password?: string } = {}) {
   const user = userEvent.setup();
   render(<LoginModal isOpen={true} onClose={jest.fn()} />);
-  const email = v.email ?? 'org1@dlsu.edu.ph';
-  const password = v.password ?? 'organization 1';
+  const email = v.email ?? SAMPLE_ORG_EMAIL;
+  const password = v.password ?? SAMPLE_ORG_PASSWORD;
   if (email) await user.type(screen.getByPlaceholderText(SIGNUP_EMAIL), email);
   if (password) {
     await user.click(screen.getByPlaceholderText(LOGIN_PASSWORD));
@@ -296,11 +299,11 @@ describe('VAL-INP-09 [FRONTEND] Sign Up needs the first_last@dlsu.edu.ph format,
     await expectSignUpBlocked(/dlsu/i);
   });
 
-  it('Log In accepts "org1@dlsu.edu.ph": no error and the login request is sent', async () => {
-    await submitLogin({ email: 'org1@dlsu.edu.ph', password: 'organization 1' });
+  it('Log In accepts an organization e-mail (dss@dlsu.edu.ph): no error and the login request is sent', async () => {
+    await submitLogin({ email: SAMPLE_ORG_EMAIL, password: SAMPLE_ORG_PASSWORD });
 
     await waitFor(() => expect(supabase.auth.signInWithPassword).toHaveBeenCalledTimes(1));
-    expect(supabase.auth.signInWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email: 'org1@dlsu.edu.ph' }));
+    expect(supabase.auth.signInWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email: SAMPLE_ORG_EMAIL }));
   });
 });
 

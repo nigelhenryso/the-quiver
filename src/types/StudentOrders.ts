@@ -49,6 +49,8 @@ export type CheckoutData = {
 export type PaymentChoice = "ftf" | "online";
 
 export type StudentOrderLine = {
+  /** null when the product was deleted. */
+  productId: string | null;
   productName: string;
   variant: string;
   imageUrl: string | null;
@@ -80,6 +82,9 @@ export type StudentOrder = {
   totalItems: number;
   totalCost: number;
   paid: boolean;
+  /** The student's stars per product in this order (productId → 1–5). */
+  ratings: Record<string, number>;
+  /** Average of `ratings` once every product in the order is rated; null until then. */
   rating: number | null;
   /** How the student chose to pay at checkout. */
   paymentChoice: "online" | "ftf";
