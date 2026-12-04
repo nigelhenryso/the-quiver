@@ -3,10 +3,11 @@
 import { useRef, useState, useTransition, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock, CloudUpload, FileSpreadsheet, Upload, UsersRound, X } from "lucide-react";
-import { replaceOrgMembers, type SettingsResult } from "@/src/actions/orgSettingsActions";
+import { replaceOrgMembers } from "@/src/actions/orgSettingsActions";
+import { showToast } from "@/src/lib/toast";
 import { REQUIRED_MEMBER_COLUMNS, parseMemberFile, type MemberSheet } from "@/src/lib/memberSheet";
 import { memberFileSchema, memberListSchema } from "@/src/lib/zodSchemas/orgSettingsSchema";
-import { FormMessage, PrimaryButton, SecondaryButton, SettingsCard, StatusPill, focusRing } from "./SettingsShell";
+import { PrimaryButton, SecondaryButton, SettingsCard, StatusPill, focusRing } from "./SettingsShell";
 
 const SHOWN_PROBLEMS = 5;
 
@@ -21,14 +22,12 @@ export default function ManageMembersPanel({ lastUpdated, memberCount }: { lastU
   const [sheet, setSheet] = useState<MemberSheet | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [result, setResult] = useState<SettingsResult | null>(null);
   const [validating, startValidating] = useTransition();
   const [saving, startSaving] = useTransition();
   const input = useRef<HTMLInputElement>(null);
 
   function pick(next: File | undefined) {
     setError(null);
-    setResult(null);
     setSheet(null);
     if (!next) return;
     const parsed = memberFileSchema.safeParse(next);
@@ -38,7 +37,6 @@ export default function ManageMembersPanel({ lastUpdated, memberCount }: { lastU
 
   function validate() {
     if (!file) return;
-    setResult(null);
     startValidating(async () => {
       try {
         const read = await parseMemberFile(file);
@@ -56,12 +54,11 @@ export default function ManageMembersPanel({ lastUpdated, memberCount }: { lastU
 
   function save() {
     if (!sheet?.members.length) return;
-    setResult(null);
     startSaving(async () => {
-      const saved = await replaceOrgMembers(sheet.members);
-      setResult(saved);
+      const saved = await replaceOrgMembers(sheet.members).catch(() => ({ ok: false, message: "Couldn't confirm the member list update. Try again." }));
+      showToast(saved.ok ? "success" : "error", saved.message ?? "Member list updated.");
       if (saved.ok) {
-        clear(false);
+        clear();
         router.refresh();
       }
     });
@@ -73,11 +70,10 @@ export default function ManageMembersPanel({ lastUpdated, memberCount }: { lastU
     pick(event.dataTransfer.files?.[0]);
   }
 
-  function clear(resetResult = true) {
+  function clear() {
     setFile(null);
     setSheet(null);
     setError(null);
-    if (resetResult) setResult(null);
     if (input.current) input.current.value = "";
   }
 
@@ -94,7 +90,6 @@ export default function ManageMembersPanel({ lastUpdated, memberCount }: { lastU
       }
       footer={
         <>
-          <FormMessage result={result} />
           <SecondaryButton onClick={() => clear()} disabled={saving}>Discard Changes</SecondaryButton>
           <PrimaryButton onClick={save} disabled={!ready || saving}>
             <Check aria-hidden="true" size={16} strokeWidth={2.25} />

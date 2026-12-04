@@ -11,6 +11,7 @@ import { connection } from "next/server";
 import { MdOutlinePayments } from "react-icons/md";
 import { z } from "zod";
 import PayOnlineButton from "@/src/components/ui/studentUi/orders/PayOnlineButton";
+import { ToastOnMount } from "@/src/components/ui/ToastViewport";
 import { createClient } from "@/src/lib/supabase/server";
 import { confirmMayaPayment } from "@/src/services/onlinePaymentService";
 import { loadPreOrderPayment, recordMayaPreOrderPayment } from "@/src/services/preOrderPaymentService";
@@ -76,6 +77,7 @@ async function MayaReturn({ searchParams }: { searchParams: SearchParams }) {
   if (cancelled) {
     return (
       <div className="mx-auto w-full max-w-[590px]">
+        <ToastOnMount tone="error" message="Payment was not completed. Your items are back in your cart." />
         <div className="flex min-h-[314.5px] flex-col items-center justify-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 pb-[36px] pt-[27px] text-center font-heading text-[15.5px] text-[#199E72] shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:text-[21px]">
           <MdOutlinePayments aria-hidden="true" size={75} />
           <h1 className="mt-[24px]">{HEADLINE[result] ?? "Payment Not Completed."}</h1>
@@ -92,6 +94,7 @@ async function MayaReturn({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <div className="mx-auto w-full max-w-[590px]">
+      <ToastOnMount tone="error" message="Your payment hasn’t been confirmed. You can try paying again." />
       <div className="flex min-h-[314.5px] flex-col items-center justify-center rounded-[7.5px] border-[0.5px] border-[#2F4531] bg-[#F5FEF2] px-6 pb-[36px] pt-[27px] text-center font-heading text-[15.5px] text-[#199E72] shadow-[0px_3.325px_3.325px_0.831px_rgba(0,0,0,0.25)] lg:text-[21px]">
         <MdOutlinePayments aria-hidden="true" size={75} />
         <h1 className="mt-[24px]">{HEADLINE[result] ?? "Payment Not Completed."}</h1>

@@ -8,6 +8,7 @@ import { ArrowRight, LockKeyHole } from '../logos';
 import { supabase } from '@/src/lib/supabase/client';
 import { COLLEGES, completeProfileSchema, toFieldErrors, type CompleteProfileInput } from '@/src/lib/zodSchemas/authSchema';
 import { createStudentProfile, isDlsuIdTaken } from '@/src/services/authService';
+import { queueSuccessToast, showToast } from '@/src/lib/toast';
 
 interface CompleteYourProfileModalProps {
   isOpen: boolean;
@@ -102,9 +103,16 @@ export default function CompleteYourProfileModal({
 
   /** Validates the form, inserts the `Student` row, then goes to /landing. Shows a message for duplicate IDs and database errors. */
   const handleSubmit = async () => {
+    function reportError(message: string) {
+      setFormError(message);
+      showToast('error', message);
+    }
     setSubmitted(true);
     const result = validate(formData);
-    if (!result.success) return;
+    if (!result.success) {
+      showToast('error', 'Check the highlighted fields and try again.');
+      return;
+    }
 
     setSubmitting(true);
     // The form can be submitted before the effect above has loaded the session
@@ -115,7 +123,7 @@ export default function CompleteYourProfileModal({
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         setSubmitting(false);
-        setFormError('Your session has expired. Please sign up or log in again.');
+        reportError('Your session has expired. Please sign up or log in again.');
         return;
       }
       currentUserId = user.id;
@@ -128,12 +136,13 @@ export default function CompleteYourProfileModal({
     if (idCheckError) {
       setSubmitting(false);
       console.error('[CompleteYourProfile] ID check failed:', idCheckError);
-      setFormError(`Could not verify your ID number (${idCheckError.message}). Please try again.`);
+      reportError('Could not verify your ID number. Please try again.');
       return;
     }
     if (taken) {
       setSubmitting(false);
       setErrors((prev) => ({ ...prev, idNumber: 'This ID number is already registered.' }));
+      showToast('error', 'This ID number is already registered.');
       return;
     }
 
@@ -145,14 +154,17 @@ export default function CompleteYourProfileModal({
         // unique_violation: either this account already has a profile, or the ID is taken.
         if (/dlsu_id_no/i.test(error.message + (error.details ?? ''))) {
           setErrors((prev) => ({ ...prev, idNumber: 'This ID number is already registered.' }));
+          showToast('error', 'This ID number is already registered.');
           return;
         }
         // This account already has a profile — go straight to the student landing page.
         onComplete?.();
+        queueSuccessToast('/landing', 'Your profile is already set up.');
         window.location.replace('/landing');
         return;
       }
       console.error('[CompleteYourProfile] insert failed:', error);
+      showToast('error', 'Could not save your profile. Please try again.');
       if (error.code === 'PGRST204') {
         const column = /'(\w+)' column/.exec(error.message)?.[1] ?? 'a required';
         setFormError(`The Student table has no "${column}" column yet. Add it in Supabase first.`);
@@ -169,6 +181,7 @@ export default function CompleteYourProfileModal({
     setFormData(EMPTY_FORM);
     setSubmitted(false);
     onComplete?.();
+    queueSuccessToast('/landing', 'Your profile is complete.');
     window.location.replace('/landing');
   };
 

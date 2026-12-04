@@ -1,14 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { showToast } from "@/src/lib/toast";
+
+import { useTransition } from "react";
 import { payOrderOnline } from "@/src/actions/orderActions";
 import { keepSessionWhileAway } from "@/src/components/auth/SessionHeartbeat";
 
 /** Re-opens Maya Checkout for an unpaid order. */
-export default function PayOnlineButton(props: { className: string } & (
-  { orderId: string } | { checkoutUrl: string }
-)) {
-  const [message, setMessage] = useState<string | null>(null);
+export default function PayOnlineButton({ orderId, className }: { orderId: string; className: string }) {
   const [pending, startTransition] = useTransition();
   return (
     <div className="flex flex-col items-center">
@@ -16,11 +15,9 @@ export default function PayOnlineButton(props: { className: string } & (
         type="button"
         disabled={pending}
         onClick={() => startTransition(async () => {
-          setMessage(null);
-          const result = "checkoutUrl" in props
-            ? { ok: true as const, redirectTo: props.checkoutUrl }
-            : await payOrderOnline(props.orderId);
-          if (!result.ok) setMessage(result.message);
+          const result = await payOrderOnline(orderId)
+            .catch(() => ({ ok: false as const, message: "Couldn't open Maya Checkout. Try again." }));
+          if (!result.ok) showToast("error", result.message);
           else {
             keepSessionWhileAway();
             window.location.assign(result.redirectTo);
@@ -30,7 +27,6 @@ export default function PayOnlineButton(props: { className: string } & (
       >
         {pending ? "Opening Maya…" : "Pay with Maya"}
       </button>
-      {message && <p role="alert" className="mt-2 font-body text-[12px] text-[#B3261E]">{message}</p>}
     </div>
   );
 }
